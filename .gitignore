@@ -6,3 +6,5 @@ build/
 dist/
 .clearship/
 .DS_Store
+site/
+.docs-build/

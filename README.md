@@ -1,9 +1,9 @@
 # Clearship
 
+[Documentation](https://pyaichatbot.github.io/clearship/) · [PyPI](https://pypi.org/project/clearship/)
+
 Put the decision to ship an agent change in your existing CI. Clearship checks
 eval results against a policy and reports the exact cases that block a release.
-
-Documentation: https://pyaichatbot.github.io/clearship/
 
 In the fictional merchant-onboarding demo, **49 of 50 cases passed (98%)**, but
 the agent advanced an application with a missing identity document. Clearship
@@ -49,6 +49,8 @@ check and provides starter CI configuration. Provider enforcement and protected
 deployment still need live validation.
 
 Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
+Preview the documentation site with `pip install -r docs/requirements.txt` and
+`./scripts/build-docs.sh serve`.
 
 Inspired by Anthropic's account of how its forward-deployed engineers take agents
 from acceptance criteria through evaluation and go-live review. [Read the article](https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents).

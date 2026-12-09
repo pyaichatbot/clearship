@@ -1,5 +1,0 @@
-title: Clearship
-description: A deterministic release gate for AI agents.
-# Jekyll skips dot-folders by default; the archify diagrams live in .archify.
-include:
-  - .archify
