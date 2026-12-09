@@ -7,6 +7,7 @@
    checkout, and supply the expected revision separately from CI context.
 2. Check in an `agent-release.toml` policy and install Clearship from a trusted
    wheel or a pinned source checkout. Use `--report-only` during calibration.
+   Pin the exact release you install, for example `clearship==0.1.0`.
 3. Run one expected failure and one expected pass. Enable a merge requirement
    only after testing which actual PR or MR state each job outcome produces.
 
