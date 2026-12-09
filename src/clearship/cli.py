@@ -10,6 +10,7 @@ import math
 import re
 import sys
 import tomllib
+from importlib import resources
 from pathlib import Path
 
 from fractions import Fraction
@@ -127,9 +128,47 @@ def _doctor(args):
     return 2 if problems else 0
 
 
+_ROW_OPTIONS = ("id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field")
+_PRESETS = resources.files("clearship") / "presets"
+_PRESET_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}", re.ASCII)
+
+
+def _field_map(args):
+    """Fill row options from --preset or --mapping; explicit flags override the file."""
+    if args.preset is not None and args.mapping is not None:
+        raise InputError("give --preset or --mapping, not both")
+    if args.preset is None and args.mapping is None:
+        return
+    if args.tool != "rows":
+        raise InputError("--preset and --mapping apply only to rows")
+    if args.preset is not None:
+        available = sorted(item.name[:-5] for item in _PRESETS.iterdir() if item.name.endswith(".toml")) if _PRESETS.is_dir() else []
+        if not _PRESET_NAME.fullmatch(args.preset) or args.preset not in available:
+            raise InputError(f"unknown preset {args.preset!r}; available: {', '.join(available) or 'none'}")
+        label, text = f"preset {args.preset}", (_PRESETS / f"{args.preset}.toml").read_text(encoding="utf-8")
+    else:
+        label, text = f"mapping {args.mapping}", args.mapping.read_text(encoding="utf-8")
+    try:
+        mapping = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise InputError(f"{label} is not valid TOML: {error}") from None
+    unknown = mapping.keys() - set(_ROW_OPTIONS) - {"tool"}
+    if unknown:
+        raise InputError(f"{label} may contain only tool, {', '.join(_ROW_OPTIONS)}; unknown: {', '.join(sorted(unknown))}")
+    for name in _ROW_OPTIONS:
+        value = mapping.get(name)
+        if value is not None and getattr(args, name) is None:
+            if name == "min_score" and type(value) in (int, float):
+                value = str(value)
+            if not isinstance(value, str):
+                raise InputError(f"{label}: {name} must be a string")
+            setattr(args, name, value)
+
+
 def _adapt(args):
     try:
-        row_options = ("id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field")
+        row_options = _ROW_OPTIONS
+        _field_map(args)
         if args.tool != "rows" and any(getattr(args, name) is not None for name in row_options):
             raise InputError("--id-field and the other row options apply only to rows")
         if args.tool == "rows":
@@ -211,6 +250,8 @@ def main(argv=None):
     adapt.add_argument("--min-score", help="rows: a score at or above this passes")
     adapt.add_argument("--severity-field", help="rows: optional severity field")
     adapt.add_argument("--slices-field", help="rows: optional slices field (list, or ';'-separated in CSV)")
+    adapt.add_argument("--preset", help="rows: field map shipped with Clearship for a named tool; flags override it")
+    adapt.add_argument("--mapping", type=Path, help="rows: your own TOML field map (see the template); flags override it")
     doctor = subcommands.add_parser("doctor", help="check the installation and, optionally, your inputs")
     doctor.add_argument("--policy", type=Path)
     doctor.add_argument("--evidence", type=Path)

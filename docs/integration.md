@@ -72,19 +72,18 @@ or convert with `inspect log convert --to json --output-dir <dir>`.
 
 ### Any other tool: result rows
 
-Most eval tools and platforms can export results as rows: DeepEval, Ragas,
-Langfuse, Braintrust, LangSmith, Arize Phoenix, Opik, MLflow, Weave, TruLens,
-Giskard, garak and others. `clearship adapt rows` maps such an export by
-field name. It reads a `.json` array, `.jsonl` or `.csv` file.
+If your eval tool can export one row per result as a `.json` array, `.jsonl`
+or `.csv` file, `clearship adapt rows` maps it by field name, so you do not
+need a Clearship adapter for that tool.
 
 ```sh
 # boolean result per row
 clearship adapt rows --input results.jsonl --id-field test_id --pass-field success \
-  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator deepeval-v1 --output evidence.json
+  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator my-tool-1.2 --output evidence.json
 
 # numeric score per row
-clearship adapt rows --input ragas.csv --id-field case_id --score-field faithfulness --min-score 0.8 \
-  --candidate "$EVALUATED_REVISION" --dataset rag-v2 --evaluator ragas-v1 --output evidence.json
+clearship adapt rows --input scores.csv --id-field case_id --score-field faithfulness --min-score 0.8 \
+  --candidate "$EVALUATED_REVISION" --dataset rag-v2 --evaluator my-tool-1.2 --output evidence.json
 ```
 
 | Option | Meaning |
@@ -93,10 +92,17 @@ clearship adapt rows --input ragas.csv --id-field case_id --score-field faithful
 | `--pass-field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
 | `--score-field` with `--min-score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
 | `--severity-field`, `--slices-field` | Optional labels. CSV slices are `;`-separated. |
+| `--mapping file.toml` | Read the options above from your own field map, copied from the [template](../examples/mappings/template.toml). |
+| `--preset <name>` | Read them from a field map that ships with Clearship. No tool presets ship yet; see [Add a preset for your eval tool](presets.md). |
 
-Rows with the same ID become trials of one case. Field names depend on how you
-export from each tool; the names above are examples. Export one candidate per
-file. The adapter does not call any tool's API.
+`--mapping` and `--preset` are mutually exclusive. A flag given on the command
+line overrides the same option in either file. An unknown preset name exits 2
+and lists the presets that ship.
+
+Rows with the same ID become trials of one case. The field names above are
+examples; use the names in your export. Export one candidate per
+file. The adapter does not call any tool's API. Only promptfoo and Inspect AI
+have been checked against real runs.
 
 ## GitHub Actions
 
