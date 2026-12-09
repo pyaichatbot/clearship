@@ -226,7 +226,7 @@ class PublisherTests(unittest.TestCase):
             {"id": "production_share_percent", "passed": True, "actual": 75.0, "required": 60},
             {"id": "budget:p95_latency_ms", "passed": True, "actual": 900.0, "required": 1000},
             {"id": "budget:cost_per_case_usd", "passed": True, "actual": 0.02, "required": 0.02},
-            {"id": "human_baseline", "passed": True, "actual": 100.0, "required": 90},
+            {"id": "human_baseline", "passed": True, "actual": 100.0, "required": 90.0, "case_ids": []},
         ]
         FakeGitHub.archive = archive(report)
         self.run_publish()

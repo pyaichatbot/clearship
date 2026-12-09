@@ -1,4 +1,5 @@
-# Promote an approved release by digest. Reference recipe: needs live validation.
+# Promote an approved release by digest. The verify step is covered by the
+# Action self-test; the fetch and deploy scripts are yours and need live validation.
 # Runs only on manual dispatch from the protected default branch, behind the
 # `production` environment (add required reviewers there). It never builds:
 # it verifies the release manifest against the exact digest and model ID
@@ -23,15 +24,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pyaichatbot/clearship
-          ref: <reviewed-clearship-commit>
-          path: .clearship
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
       - name: Fetch the release bundle
         # Replace with a read from protected release storage. The bundle holds
         # release-manifest.json and every file it names, at the same paths.
@@ -39,13 +31,12 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: ./scripts/fetch-release-bundle "$RELEASE" release/
       - name: Verify the manifest
-        env:
-          DIGEST: ${{ inputs.artifact-digest }}
-          MODEL_ID: ${{ vars.PRODUCTION_MODEL_ID }}
-        run: |
-          PYTHONPATH=.clearship/src python -P -m clearship manifest verify \
-            --manifest release/release-manifest.json --root release \
-            --artifact-digest "$DIGEST" --model-id "$MODEL_ID"
+        uses: pyaichatbot/clearship/promote@<reviewed-clearship-commit>
+        with:
+          manifest: release/release-manifest.json
+          root: release
+          artifact-digest: ${{ inputs.artifact-digest }}
+          model-id: ${{ vars.PRODUCTION_MODEL_ID }}
       - name: Deploy the verified digest
         env:
           DIGEST: ${{ inputs.artifact-digest }}

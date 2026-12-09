@@ -21,6 +21,9 @@ spec:
     held_out_path:
       default: ''
       description: Held-out evidence from a protected job, required by a [held_out] policy
+    human_baseline_path:
+      default: ''
+      description: Current process results on the same cases, required by a [human_baseline] policy
     approved_policy_path:
       default: ''
       description: Last approved policy from a protected revision; a loosened policy then blocks
@@ -42,6 +45,7 @@ spec:
     CLEARSHIP_BASELINE: $[[ inputs.baseline_path ]]
     CLEARSHIP_HELD_OUT: $[[ inputs.held_out_path ]]
     CLEARSHIP_APPROVED_POLICY: $[[ inputs.approved_policy_path ]]
+    CLEARSHIP_HUMAN_BASELINE: $[[ inputs.human_baseline_path ]]
     CLEARSHIP_POLICY_APPROVAL: $[[ inputs.policy_approval_path ]]
   script:
     - |
@@ -58,6 +62,7 @@ spec:
       set -- --policy "$CLEARSHIP_POLICY" --evidence "$CLEARSHIP_EVIDENCE" --candidate "$CI_COMMIT_SHA" --report clearship-report.json --markdown clearship-report.md
       [ -z "$CLEARSHIP_BASELINE" ] || set -- "$@" --baseline "$CLEARSHIP_BASELINE"
       [ -z "$CLEARSHIP_HELD_OUT" ] || set -- "$@" --held-out "$CLEARSHIP_HELD_OUT"
+      [ -z "$CLEARSHIP_HUMAN_BASELINE" ] || set -- "$@" --human-baseline "$CLEARSHIP_HUMAN_BASELINE"
       [ -z "$CLEARSHIP_APPROVED_POLICY" ] || set -- "$@" --approved-policy "$CLEARSHIP_APPROVED_POLICY"
       [ -z "$CLEARSHIP_POLICY_APPROVAL" ] || set -- "$@" --policy-approval "$CLEARSHIP_POLICY_APPROVAL"
       clearship check "$@"

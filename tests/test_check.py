@@ -443,7 +443,7 @@ class V06Tests(_V2Base):
         self.assertEqual(self.run_v06('required_stage = "shadow"\n', self.evidence(stage=None))[0], 1)
 
     def test_production_share_budgets_and_human_baseline(self):
-        extra = "min_production_share_percent = 60\nhuman_baseline_pass_percent = 90\n[budgets]\np95_latency_ms = 1000\ncost_per_case_usd = 0.02\n"
+        extra = "min_production_share_percent = 60\n[budgets]\np95_latency_ms = 1000\ncost_per_case_usd = 0.02\n"
         status, report = self.run_v06(extra, self.evidence())
         self.assertEqual(status, 0)
         self.assertEqual(self.rule(report, "production_share_percent")["actual"], 66.6667)
@@ -453,8 +453,37 @@ class V06Tests(_V2Base):
         self.assertEqual(status, 1)
         self.assertFalse(self.rule(report, "budget:p95_latency_ms")["passed"])
         self.assertFalse(self.rule(report, "production_share_percent")["passed"])
-        self.assertEqual(self.run_v06("human_baseline_pass_percent = 100\n", self.write(
-            "e.json", (V2 / "critical-flaky.json").read_text()))[0], 1)
+
+    def human(self, results, evaluator="ops-review", dataset="merchant-onboarding-v2"):
+        ids = ["critical-document", "majority-case", "minority-case"]
+        return self.write("human.json", json.dumps({
+            "schema_version": 2, "candidate": "current-process", "dataset": dataset, "evaluator": evaluator,
+            "cases": [{"id": case_id, "trials": [result]} for case_id, result in zip(ids, results)],
+        }))
+
+    def run_human(self, table, human, evidence=V2 / "passing.json"):
+        policy = self.write("policy.toml", self.base_policy + "\n[human_baseline]\n" + table)
+        report = self.directory / "report.json"
+        status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "fixture-revision",
+                       "--report", str(report)] + (["--human-baseline", str(human)] if human else []))
+        return status, json.loads(report.read_text())
+
+    def test_human_baseline_compares_the_same_cases(self):
+        status, report = self.run_human('evaluator = "ops-review"\n', self.human([True, True, False]))
+        self.assertEqual(status, 0)
+        self.assertEqual(self.rule(report, "human_baseline"), {"id": "human_baseline", "passed": True, "actual": 100.0, "required": 66.6667, "case_ids": []})
+        flaky = self.write("e.json", (V2 / "critical-flaky.json").read_text())
+        status, report = self.run_human("", self.human([True, True, True]), flaky)
+        self.assertEqual(status, 1)
+        self.assertEqual(self.rule(report, "human_baseline")["case_ids"], ["critical-document"])
+        status, report = self.run_human("max_drop_percent = 34\n", self.human([True, True, True]), flaky)
+        self.assertTrue(self.rule(report, "human_baseline")["passed"])
+
+    def test_human_baseline_inputs_must_match(self):
+        self.assertEqual(self.run_human("", None)[0], 2)
+        self.assertEqual(self.run_human('evaluator = "ops-review"\n', self.human([True] * 3, evaluator="other"))[0], 2)
+        self.assertEqual(self.run_human("", self.human([True] * 3, dataset="other-v1"))[0], 2)
+        self.assertEqual(self.run_human("min_shared_cases = 4\n", self.human([True] * 3))[0], 1)
 
     def test_missing_metric_or_unknown_values_are_input_errors(self):
         self.assertEqual(self.run_v06("[budgets]\np95_latency_ms = 1\n", self.evidence(latencies=(1, 2, None)))[0], 2)
@@ -467,6 +496,6 @@ class V06Tests(_V2Base):
     def test_dropping_shadow_requirement_or_raising_budget_is_a_loosening(self):
         from clearship.policy import Policy, loosenings
         import tomllib
-        old = Policy.parse(tomllib.loads(self.base_policy.replace("min_trials = 2\n", 'min_trials = 2\nrequired_stage = "shadow"\n[budgets]\np95_latency_ms = 500\n')))
+        old = Policy.parse(tomllib.loads(self.base_policy.replace("min_trials = 2\n", 'min_trials = 2\nrequired_stage = "shadow"\n[budgets]\np95_latency_ms = 500\n[human_baseline]\nmax_drop_percent = 2\n')))
         new = Policy.parse(tomllib.loads(self.base_policy.replace("min_trials = 2\n", "min_trials = 2\n[budgets]\np95_latency_ms = 600\n")))
-        self.assertEqual(loosenings(old, new), ["required_stage", "budgets:p95_latency_ms"])
+        self.assertEqual(loosenings(old, new), ["required_stage", "human_baseline", "budgets:p95_latency_ms"])

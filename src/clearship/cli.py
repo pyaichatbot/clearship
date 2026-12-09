@@ -117,9 +117,9 @@ def _doctor(args):
         if args.candidate is None:
             print("note no --candidate given; using the evidence candidate, which CI must not do")
         try:
-            if policy.held_out is not None:
-                print("note held-out evidence is not checked here; the check needs --held-out")
-                policy = dataclasses.replace(policy, held_out=None)
+            if policy.held_out is not None or policy.human_baseline is not None:
+                print("note held-out and human-baseline evidence are not checked here")
+                policy = dataclasses.replace(policy, held_out=None, human_baseline=None)
             decision = evaluate(policy, evidence, candidate)["decision"]
             line(True, f"policy and evidence are compatible; the check would return {decision}")
         except ValueError as error:
@@ -228,6 +228,7 @@ def main(argv=None):
     check.add_argument("--markdown", type=Path, help="also write a Markdown report")
     check.add_argument("--baseline", type=Path, help="last approved JSON report for case-level regression diff")
     check.add_argument("--held-out", type=Path, help="held-out evidence from a protected job (policy.held_out)")
+    check.add_argument("--human-baseline", type=Path, help="current process results on the same cases (policy.human_baseline)")
     check.add_argument("--approved-policy", type=Path, help="last approved policy; a loosened policy blocks without approval")
     check.add_argument("--policy-approval", type=Path, help="JSON approval naming approved_by and the policy_sha256 it accepts")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
@@ -282,7 +283,7 @@ def main(argv=None):
         return _manifest(args)
     try:
         inputs = {args.policy.resolve(), args.evidence.resolve()}
-        for extra in (args.baseline, args.held_out, args.approved_policy, args.policy_approval):
+        for extra in (args.baseline, args.held_out, args.human_baseline, args.approved_policy, args.policy_approval):
             if extra is not None:
                 inputs.add(extra.resolve())
         outputs = [path.resolve() for path in (args.report, args.markdown) if path is not None]
@@ -308,7 +309,13 @@ def main(argv=None):
         if args.held_out is not None:
             held_out_bytes = args.held_out.read_bytes()
             held_out = Evidence.parse(_load_json(held_out_bytes))
-        report = evaluate(policy, evidence, args.candidate, held_out)
+        human = None
+        if args.human_baseline is not None:
+            human_bytes = args.human_baseline.read_bytes()
+            human = Evidence.parse(_load_json(human_bytes))
+        report = evaluate(policy, evidence, args.candidate, held_out, human)
+        if human is not None:
+            report["human_baseline_evidence_sha256"] = hashlib.sha256(human_bytes).hexdigest()
         if held_out is not None:
             report["held_out_evidence_sha256"] = hashlib.sha256(held_out_bytes).hexdigest()
         if args.policy_approval is not None and args.approved_policy is None:

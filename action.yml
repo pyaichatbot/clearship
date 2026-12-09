@@ -31,6 +31,12 @@ inputs:
       the policy has a [held_out] table.
     required: false
     default: ''
+  human-baseline:
+    description: >-
+      Optional path to the current process's results on the same cases.
+      Required when the policy has a [human_baseline] table.
+    required: false
+    default: ''
   approved-policy:
     description: >-
       Optional path to the last approved policy, read from a protected
@@ -84,6 +90,7 @@ runs:
         CLEARSHIP_BASELINE: ${{ inputs.baseline }}
         CLEARSHIP_HELD_OUT: ${{ inputs.held-out }}
         CLEARSHIP_APPROVED_POLICY: ${{ inputs.approved-policy }}
+        CLEARSHIP_HUMAN_BASELINE: ${{ inputs.human-baseline }}
         CLEARSHIP_POLICY_APPROVAL: ${{ inputs.policy-approval }}
         CLEARSHIP_PYTHON: ${{ inputs.python }}
       run: |
@@ -110,6 +117,9 @@ runs:
         fi
         if [ -n "$CLEARSHIP_HELD_OUT" ]; then
           args+=(--held-out "$CLEARSHIP_HELD_OUT")
+        fi
+        if [ -n "$CLEARSHIP_HUMAN_BASELINE" ]; then
+          args+=(--human-baseline "$CLEARSHIP_HUMAN_BASELINE")
         fi
         if [ -n "$CLEARSHIP_APPROVED_POLICY" ]; then
           args+=(--approved-policy "$CLEARSHIP_APPROVED_POLICY")

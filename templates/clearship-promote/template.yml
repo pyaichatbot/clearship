@@ -1,0 +1,54 @@
+spec:
+  inputs:
+    job_name:
+      default: clearship-promote
+    stage:
+      default: deploy
+    environment:
+      default: production
+      description: Protected environment; add approval rules on Premium or Ultimate
+    image:
+      default: python:3.11.18-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+      description: Pinned Python image available to the instance runner
+    wheel_path:
+      description: Path to a trusted Clearship wheel already available to this job
+    manifest_path:
+      default: release/release-manifest.json
+    root:
+      default: release
+      description: Directory the manifest paths are relative to
+    deploy_command:
+      description: Command that deploys $CLEARSHIP_ARTIFACT_DIGEST; runs only after verification passes
+    needs:
+      type: array
+      default: []
+      description: Upstream jobs whose artifacts provide the release bundle or the wheel
+---
+# Set ARTIFACT_DIGEST (sha256:<hex> to deploy) and PRODUCTION_MODEL_ID as CI/CD
+# variables or manual-job variables. The job runs manually on the default branch.
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  needs: $[[ inputs.needs ]]
+  environment: $[[ inputs.environment ]]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  variables:
+    CLEARSHIP_WHEEL: $[[ inputs.wheel_path ]]
+    CLEARSHIP_MANIFEST: $[[ inputs.manifest_path ]]
+    CLEARSHIP_ROOT: $[[ inputs.root ]]
+  script:
+    - |
+      if [ -z "${ARTIFACT_DIGEST:-}" ] || [ -z "${PRODUCTION_MODEL_ID:-}" ]; then
+        echo "clearship: set ARTIFACT_DIGEST and PRODUCTION_MODEL_ID before promoting" >&2
+        exit 2
+      fi
+    - |
+      if ! python -m pip install --no-index --no-deps "$CLEARSHIP_WHEEL"; then
+        echo "clearship: offline installation of the trusted wheel failed" >&2
+        exit 2
+      fi
+    - clearship manifest verify --manifest "$CLEARSHIP_MANIFEST" --root "$CLEARSHIP_ROOT" --artifact-digest "$ARTIFACT_DIGEST" --model-id "$PRODUCTION_MODEL_ID"
+    - export CLEARSHIP_ARTIFACT_DIGEST="$ARTIFACT_DIGEST"
+    - $[[ inputs.deploy_command ]]

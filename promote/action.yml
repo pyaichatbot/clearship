@@ -1,0 +1,60 @@
+name: Clearship promotion check
+description: Verify a Clearship release manifest against the exact artifact digest and model ID about to be deployed
+inputs:
+  manifest:
+    description: Path to release-manifest.json from protected release storage
+    required: true
+  root:
+    description: Directory the manifest paths are relative to
+    required: false
+    default: .
+  artifact-digest:
+    description: >-
+      sha256:<hex> of the artifact about to be deployed. Required when the
+      manifest records only a digest; always recommended.
+    required: false
+    default: ''
+  model-id:
+    description: Model ID the deployment will actually call
+    required: true
+  python:
+    description: Python 3.11 or later. Nothing is installed.
+    required: false
+    default: python3
+outputs:
+  verified:
+    description: true when every digest, owner and the rollback trigger check out
+    value: ${{ steps.verify.outputs.verified }}
+  result:
+    description: Path to the JSON verification result
+    value: ${{ steps.verify.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        CLEARSHIP_MANIFEST: ${{ inputs.manifest }}
+        CLEARSHIP_ROOT: ${{ inputs.root }}
+        CLEARSHIP_DIGEST: ${{ inputs.artifact-digest }}
+        CLEARSHIP_MODEL_ID: ${{ inputs.model-id }}
+        CLEARSHIP_PYTHON: ${{ inputs.python }}
+      run: |
+        set -u
+        result=$(mktemp "$RUNNER_TEMP/clearship-verify-XXXXXXXX")
+        echo "result=$result" >> "$GITHUB_OUTPUT"
+        args=(manifest verify --manifest "$CLEARSHIP_MANIFEST" --root "$CLEARSHIP_ROOT" --model-id "$CLEARSHIP_MODEL_ID")
+        if [ -n "$CLEARSHIP_DIGEST" ]; then
+          args+=(--artifact-digest "$CLEARSHIP_DIGEST")
+        fi
+        status=0
+        # -P keeps the workspace off sys.path, as in the gate.
+        PYTHONPATH="$GITHUB_ACTION_PATH/../src" "$CLEARSHIP_PYTHON" -P -m clearship "${args[@]}" > "$result" || status=$?
+        cat "$result"
+        if [ "$status" -eq 0 ]; then
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "verified=false" >> "$GITHUB_OUTPUT"
+          echo "::error title=Clearship::Release manifest verification failed (exit $status); do not deploy."
+        fi
+        exit "$status"

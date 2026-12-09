@@ -39,7 +39,7 @@ _RULE_SHAPES = {
     "policy_change": {"id", "passed", "case_ids"},
     "required_stage": {"id", "passed", "actual", "required"},
     "production_share_percent": {"id", "passed", "actual", "required"},
-    "human_baseline": {"id", "passed", "actual", "required"},
+    "human_baseline": {"id", "passed", "actual", "required", "case_ids"},
     "locked_case_manifest": {
         "id", "passed", "expected_sha256", "actual_sha256", "missing_case_ids", "unexpected_case_ids",
     },
@@ -218,7 +218,7 @@ def _render_report(report):
         elif rule_id in ("minimum_cases", "minimum_pass_percent") or (
             evidence_v2 and rule_id in (
                 "minimum_trials", "weighted_pass_percent", "held_out_minimum_cases", "held_out_pass_percent",
-                "production_share_percent", "human_baseline", "budget:p95_latency_ms", "budget:cost_per_case_usd",
+                "production_share_percent", "budget:p95_latency_ms", "budget:cost_per_case_usd",
             )
         ):
             if rule_id == "minimum_trials":
@@ -232,6 +232,12 @@ def _render_report(report):
             else:
                 actual, required = _rule_numbers(rule, allow_none=rule_id != "minimum_cases" and rule_id != "held_out_minimum_cases")
                 detail = f"actual {actual}, required {required}"
+        elif evidence_v2 and rule_id == "human_baseline":
+            actual, required = rule.get("actual"), rule.get("required")
+            if any(not (value is None or type(value) in (int, float) and math.isfinite(value)) for value in (actual, required)):
+                raise PublishError("decision report contains invalid rule thresholds")
+            ids = _case_ids(rule.get("case_ids"))
+            detail = f"actual {actual}, required {required}" + ("; human passed, candidate failed: " + ", ".join(f"`{value}`" for value in ids) if ids else "")
         elif evidence_v2 and rule_id == "required_stage":
             if rule.get("actual") not in (None, "offline", "shadow") or rule.get("required") not in ("offline", "shadow"):
                 raise PublishError("decision report contains an invalid stage rule")
@@ -365,6 +371,7 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
         }
         optional_fields = {
             "baseline_diff", "baseline_candidate", "held_out", "held_out_evidence_sha256", "approved_policy_sha256",
+            "human_baseline_evidence_sha256",
         }
         if not expected_fields <= report.keys() or report.keys() - expected_fields - optional_fields:
             raise PublishError("decision report fields do not match the supported v2 contract")
@@ -380,7 +387,7 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
                 raise PublishError("decision report baseline diff is invalid")
             for value in diff.values():
                 _case_ids(value)
-        for field in ("held_out_evidence_sha256", "approved_policy_sha256"):
+        for field in ("held_out_evidence_sha256", "approved_policy_sha256", "human_baseline_evidence_sha256"):
             if field in report and (not isinstance(report[field], str) or not re.fullmatch(r"[0-9a-f]{64}", report[field])):
                 raise PublishError("decision report contains an invalid input digest")
         if ("held_out" in report) != ("held_out_evidence_sha256" in report):

@@ -18,7 +18,7 @@ Clearship exists to keep the bar fixed and visible.
 
 | Step | What Clearship does | Status |
 | --- | --- | --- |
-| 5. Acceptance criteria | `agent-release.toml` holds the bar: accuracy target and critical cases (v0.1); severity weights, slice thresholds, and a locked case set (v0.3). A loosened policy blocks until a named approver accepts it (v0.4); a held-out suite has its own threshold (v0.4). Cost and latency budgets and a human-baseline bar (v0.6). | Available |
+| 5. Acceptance criteria | `agent-release.toml` holds the bar: accuracy target and critical cases (v0.1); severity weights, slice thresholds, and a locked case set (v0.3). A loosened policy blocks until a named approver accepts it (v0.4); a held-out suite has its own threshold (v0.4). Cost and latency budgets and a comparison with the current process's results on the same cases (v0.6). | Available |
 | 7. Create evals | Checks evidence against the locked case set and per-slice thresholds. Does not run graders. `clearship adapt` reads promptfoo and Inspect AI output. A held-out suite from a protected job has its own threshold. | Available in v0.3 and v0.4 |
 | 8. Hillclimb | `--report-only` gives a decision per change. `--baseline` lists newly failing and newly passing cases. Multiple trials expose flaky cases; a flaky critical case blocks. | Available in v0.3 |
 | 10. Shadow mode | Shadow results enter as evidence with `stage = "shadow"`, graded on the same rubric, and policy can require them before promotion. A promotion recipe deploys only the verified digest. | Available in v0.6 |

@@ -112,6 +112,7 @@ produces evidence:
 | `candidate` | PR head SHA, else `github.sha` | Revision the evidence must name. |
 | `baseline` | empty | Last approved schema v2 report; adds an advisory diff, never changes the decision. |
 | `held-out` | empty | Held-out evidence from a protected job; required when the policy has `[held_out]`. |
+| `human-baseline` | empty | Current process results on the same cases; required when the policy has `[human_baseline]`. |
 | `approved-policy` | empty | Last approved policy from a protected revision; a loosened policy then blocks. |
 | `policy-approval` | empty | JSON approval that accepts the exact candidate policy bytes. |
 | `report-only` | `false` | Report a block without failing the job. |
@@ -212,7 +213,7 @@ runner's `config.toml`, for example
 `volumes = ["/srv/clearship/wheel:/opt/clearship:ro"]` under
 `[runners.docker]`, and set `CLEARSHIP_WHEEL_PATH` to
 `/opt/clearship/clearship-0.2.0-py3-none-any.whl`.
-Optional inputs `baseline_path`, `held_out_path`, `approved_policy_path` and
+Optional inputs `baseline_path`, `held_out_path`, `human_baseline_path`, `approved_policy_path` and
 `policy_approval_path` map to the CLI flags of the same names; an empty value
 leaves the flag out.
 Copy the component consumer and fixture layout into a new project like this:
@@ -283,30 +284,35 @@ The promotion job verifies the manifest against the digest and model ID it is
 about to deploy, so a replacement artifact, edited prompt or tool
 configuration, or swapped model fails before deployment (exit 1).
 
-- **GitHub.** [Promote workflow](../examples/consumers/github/.github/workflows/clearship-promote.yml):
-  manual dispatch from the protected default branch, a `production`
-  environment with required reviewers, the Clearship CLI from a pinned commit,
-  `manifest verify --artifact-digest`, then deploy the same digest.
-- **GitLab.** A job in a protected environment on the protected default
-  branch:
+- **GitHub.** The `pyaichatbot/clearship/promote` Action runs
+  `manifest verify` with the bundled CLI and fails the step on any mismatch.
+  Inputs: `manifest`, `root` (default `.`), `artifact-digest`, `model-id`
+  (required), `python`. Outputs: `verified` and `result` (path to the JSON
+  result). The [promote workflow](../examples/consumers/github/.github/workflows/clearship-promote.yml)
+  runs it on manual dispatch from the protected default branch behind a
+  `production` environment, then deploys the same digest. The Action
+  self-test builds a manifest, promotes the approved digest, and confirms a
+  replacement digest fails with `artifact`.
+- **GitLab.** The [`clearship-promote` component](../templates/clearship-promote/template.yml)
+  runs manually on the default branch in a protected environment. It
+  installs the trusted wheel offline, verifies the manifest against
+  `$ARTIFACT_DIGEST` and `$PRODUCTION_MODEL_ID`, and runs your
+  `deploy_command` only after verification passes, with the digest in
+  `$CLEARSHIP_ARTIFACT_DIGEST`.
 
 ```yaml
-promote:
-  stage: deploy
-  environment: production          # protected environment with approvals (Premium)
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
-  script:
-    - ./scripts/fetch-release-bundle "$RELEASE" release/
-    - clearship manifest verify --manifest release/release-manifest.json --root release
-        --artifact-digest "$ARTIFACT_DIGEST" --model-id "$PRODUCTION_MODEL_ID"
-    - ./scripts/deploy "$ARTIFACT_DIGEST"
+include:
+  - component: $CI_SERVER_FQDN/<namespace>/clearship/clearship-promote@<protected-ref>
+    inputs:
+      wheel_path: $CLEARSHIP_WHEEL_PATH
+      deploy_command: ./scripts/deploy "$CLEARSHIP_ARTIFACT_DIGEST"
+      needs: [fetch-release-bundle]
 ```
 
 Put `required_stage = "shadow"` in the production policy, so a release built
 only on offline evidence cannot get a passing report to put in its manifest.
-Both recipes need validation on a live repository and deployment target.
+Fetching the release bundle and the deploy command are yours. Both platforms
+still need validation against a live repository and deployment target.
 
 ## Migration boundaries
 

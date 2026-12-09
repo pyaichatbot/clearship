@@ -73,6 +73,41 @@ jobs:
         run: |
           test "$RESULTS" = "failure block 1"
           python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1]))["rules"][-1]; assert r == {"id": "policy_change", "passed": False, "case_ids": ["min_pass_percent"]}, r' "$REPORT"
+      - name: Build a release manifest from the passing v2 report
+        env:
+          REPORT: ${{ steps.v2-baseline.outputs.report }}
+        run: |
+          PYTHONPATH=src python3 -P -m clearship manifest create \
+            --artifact-digest "sha256:$(printf approved | sha256sum | cut -d' ' -f1)" \
+            --behavior prompt=README.md --model-id fixture-model \
+            --policy tests/fixtures/v2/policy.toml --evidence tests/fixtures/v2/passing.json --report "$REPORT" \
+            --decision-owner release-owner --tech-lead tech-lead --sme-lead sme-lead \
+            --rollback-trigger "critical errors above 1% for 15 minutes" --rollout-mode canary \
+            --output "$RUNNER_TEMP/release-manifest.json"
+          echo "APPROVED=sha256:$(printf approved | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "REPLACEMENT=sha256:$(printf replacement | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - id: promote-approved
+        uses: ./promote
+        with:
+          manifest: ${{ runner.temp }}/release-manifest.json
+          artifact-digest: ${{ env.APPROVED }}
+          model-id: fixture-model
+      - id: promote-replacement
+        continue-on-error: true
+        uses: ./promote
+        with:
+          manifest: ${{ runner.temp }}/release-manifest.json
+          artifact-digest: ${{ env.REPLACEMENT }}
+          model-id: fixture-model
+      - name: Check promotion by digest
+        env:
+          RESULTS: >-
+            ${{ steps.promote-approved.outputs.verified }}
+            ${{ steps.promote-replacement.outcome }} ${{ steps.promote-replacement.outputs.verified }}
+          RESULT: ${{ steps.promote-replacement.outputs.result }}
+        run: |
+          test "$RESULTS" = "true failure false"
+          python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); assert r["failures"] == ["artifact"], r' "$RESULT"
       - name: Check the v2 baseline diff
         env:
           RESULTS: >-

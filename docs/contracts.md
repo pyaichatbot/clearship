@@ -297,21 +297,30 @@ Policy:
 ```toml
 required_stage = "shadow"              # block unless evidence.stage matches
 min_production_share_percent = 60      # cases with source production-snapshot or shadow
-human_baseline_pass_percent = 92       # pass rate of the current process on the same rubric
 [budgets]
 p95_latency_ms = 4000                  # nearest-rank p95 over every case
 cost_per_case_usd = 0.05               # mean cost over every case
+[human_baseline]                       # needs --human-baseline
+evaluator = "ops-review-2026-q1"       # optional: who graded the current process
+max_drop_percent = 0                   # candidate may trail the current process by this much
+min_shared_cases = 50                  # default 1
 ```
+
+`--human-baseline current-process.json` takes the current process's results
+in the evidence format: same `dataset`, graded on the same rubric. Its
+`candidate` is a label such as `current-process` and is not compared with the
+revision. The comparison uses only case IDs present in both files.
 
 | Rule | Blocks when |
 | --- | --- |
 | `required_stage` | Evidence has no `stage` or a different one. Offline-only evidence is refused promotion when the policy requires `shadow`. |
 | `production_share_percent` | The share of production-sourced cases is below the minimum. A case without `source` counts as not production. |
 | `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. A budget with any case missing its metric is an input error. |
-| `human_baseline` | The unweighted case pass rate is below the human baseline. |
+| `human_baseline` | Fewer than `min_shared_cases` cases are shared, or the candidate's unweighted pass rate on the shared cases is below the current process's rate minus `max_drop_percent`. `case_ids` lists cases the current process passed and the candidate failed. A missing, mismatched-dataset or wrong-evaluator baseline file is an input error. |
 
 Comparisons are exact. The moving-bar guard treats a removed `required_stage`,
-a lower share or human baseline, and a removed or raised budget as loosenings.
+a lower share, a removed or weaker `[human_baseline]`, and a removed or raised
+budget as loosenings. The report adds `human_baseline_evidence_sha256`.
 
 ### Planned
 

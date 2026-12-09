@@ -61,7 +61,7 @@ class Policy:
     required_stage: str | None = None
     min_production_share_percent: int | None = None
     budgets: dict | None = None
-    human_baseline_pass_percent: int | None = None
+    human_baseline: dict | None = None
 
     @classmethod
     def parse(cls, value):
@@ -71,7 +71,7 @@ class Policy:
         _version(version, "policy")
         base = {"schema_version", "dataset", "min_cases", "min_pass_percent", "critical_cases"}
         extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out",
-                  "required_stage", "min_production_share_percent", "budgets", "human_baseline_pass_percent"}
+                  "required_stage", "min_production_share_percent", "budgets", "human_baseline"}
         if version == 1:
             _fields(value, base, "policy")
         elif value.keys() - base - extras or base - value.keys():
@@ -170,9 +170,18 @@ class Policy:
         share = value.get("min_production_share_percent")
         if share is not None:
             _percentage(share, "policy.min_production_share_percent")
-        human = value.get("human_baseline_pass_percent")
+        human = value.get("human_baseline")
         if human is not None:
-            _percentage(human, "policy.human_baseline_pass_percent")
+            if not isinstance(human, dict) or human.keys() - {"evaluator", "max_drop_percent", "min_shared_cases"}:
+                raise InputError("policy.human_baseline may contain evaluator, max_drop_percent, min_shared_cases")
+            if "evaluator" in human:
+                _identifier(human["evaluator"], "policy.human_baseline.evaluator")
+            drop = human.get("max_drop_percent", 0)
+            _percentage(drop, "policy.human_baseline.max_drop_percent")
+            shared = human.get("min_shared_cases", 1)
+            if type(shared) is not int or shared < 1:
+                raise InputError("policy.human_baseline.min_shared_cases must be a positive integer")
+            human = {"evaluator": human.get("evaluator"), "max_drop_percent": drop, "min_shared_cases": shared}
         budgets = value.get("budgets")
         if budgets is not None:
             if not isinstance(budgets, dict) or not budgets or budgets.keys() - BUDGETS.keys():
@@ -319,10 +328,15 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
         found.append("held_out")
     if approved.required_stage is not None and candidate.required_stage != approved.required_stage:
         found.append("required_stage")
-    for field in ("min_production_share_percent", "human_baseline_pass_percent"):
-        old_value, new_value = getattr(approved, field), getattr(candidate, field)
-        if old_value is not None and (new_value is None or new_value < old_value):
-            found.append(field)
+    old_share, new_share = approved.min_production_share_percent, candidate.min_production_share_percent
+    if old_share is not None and (new_share is None or new_share < old_share):
+        found.append("min_production_share_percent")
+    old, new = approved.human_baseline, candidate.human_baseline
+    if old is not None and (
+        new is None or new["evaluator"] != old["evaluator"]
+        or new["max_drop_percent"] > old["max_drop_percent"] or new["min_shared_cases"] < old["min_shared_cases"]
+    ):
+        found.append("human_baseline")
     for name, limit in sorted((approved.budgets or {}).items()):
         new_limit = (candidate.budgets or {}).get(name)
         if new_limit is None or new_limit > limit:
@@ -335,9 +349,20 @@ def _pass_percent(evidence):
     return Fraction(sum(case.passed for case in evidence.cases.values()) * 100, total) if total else Fraction(0)
 
 
-def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_out: Evidence | None = None) -> dict:
+def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_out: Evidence | None = None,
+             human: Evidence | None = None) -> dict:
     """Return deterministic rule-level results with exact threshold comparisons."""
     _identifier(expected_candidate, "expected candidate")
+    if (policy.human_baseline is None) != (human is None):
+        raise InputError(
+            "policy.human_baseline requires human baseline evidence" if human is None
+            else "human baseline evidence requires policy.human_baseline"
+        )
+    if human is not None:
+        if human.dataset != policy.dataset:
+            raise InputError("human baseline evidence must use the policy dataset, graded on the same rubric")
+        if policy.human_baseline["evaluator"] is not None and human.evaluator != policy.human_baseline["evaluator"]:
+            raise InputError("human baseline evidence evaluator does not match policy.human_baseline.evaluator")
     if (policy.held_out is None) != (held_out is None):
         raise InputError(
             "policy.held_out requires held-out evidence" if held_out is None
@@ -428,9 +453,21 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         else:
             actual = sum(values) / len(values) if values else None
         rules.append({"id": f"budget:{name}", "passed": actual is not None and actual <= limit, "actual": round(float(actual), 4) if actual is not None else None, "required": float(limit) if limit.denominator != 1 else int(limit)})
-    if policy.human_baseline_pass_percent is not None:
-        overall = Fraction(passed * 100, total) if total else Fraction(0)
-        rules.append({"id": "human_baseline", "passed": bool(total) and overall >= policy.human_baseline_pass_percent, "actual": round(float(overall), 4) if total else None, "required": policy.human_baseline_pass_percent})
+    if human is not None:
+        config = policy.human_baseline
+        shared = sorted(human.cases.keys() & evidence.cases.keys())
+        if shared:
+            agent = Fraction(sum(evidence.cases[case_id].passed for case_id in shared) * 100, len(shared))
+            people = Fraction(sum(human.cases[case_id].passed for case_id in shared) * 100, len(shared))
+            required = max(people - config["max_drop_percent"], Fraction(0))
+        rules.append({
+            "id": "human_baseline",
+            "passed": len(shared) >= config["min_shared_cases"] and agent >= required,
+            "actual": round(float(agent), 4) if shared else None,
+            "required": round(float(required), 4) if shared else None,
+            # cases the current process gets right and the candidate gets wrong
+            "case_ids": [case_id for case_id in shared if human.cases[case_id].passed and not evidence.cases[case_id].passed],
+        })
     if held_out is not None:
         config = policy.held_out
         held_percent = _pass_percent(held_out)
