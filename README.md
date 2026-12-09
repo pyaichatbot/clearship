@@ -26,7 +26,7 @@ PYTHONPATH=src python3 -m clearship check \
   --evidence examples/merchant-onboarding/passing.json --candidate mock-passing
 ```
 
-Install the CLI with `python -m pip install clearship==0.2.1` in a virtual
+Install the CLI with `python -m pip install clearship==0.6.0` in a virtual
 environment. For a new project, copy the example policy and assign
 case IDs meaningful to your workflow. For an existing project, export your
 current eval results as [Clearship evidence](https://pyaichatbot.github.io/clearship/contracts/).
@@ -60,11 +60,12 @@ controlled by the appropriate maintainers.
 | Enterprise | Start from [`enterprise.toml`](examples/policies/enterprise.toml); run the gate from a controlled workflow with trusted evidence producers and promote by digest. |
 
 Read the [integration guide](https://pyaichatbot.github.io/clearship/integration/), [architecture](https://pyaichatbot.github.io/clearship/architecture/),
-[roadmap to v1.0](https://pyaichatbot.github.io/clearship/roadmap/), and [v0.2 release preparation](https://pyaichatbot.github.io/clearship/releasing/).
-v0.2.0 is released and listed on the
+[roadmap to v1.0](https://pyaichatbot.github.io/clearship/roadmap/), and [release checklist](https://pyaichatbot.github.io/clearship/releasing/).
+v0.6.0 is released, on [PyPI](https://pypi.org/project/clearship/) and listed on the
 [GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
-The CLI is on [PyPI](https://pypi.org/project/clearship/) as 0.2.1, the same
-code as v0.2.0 with corrected package metadata.
+It adds evidence schema v2, adapters for promptfoo, Inspect AI and DeepEval,
+the moving-bar guard, held-out suites, release manifests, shadow evidence,
+budgets and the promotion recipe.
 The gate has blocked and passed real changes on
 [GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
 self-managed GitLab CE 19.6.3 instance. Enterprise GitLab tiers and
