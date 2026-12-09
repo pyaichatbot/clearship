@@ -98,8 +98,13 @@ The adapter never derives a case ID from a row position, so reordering tests
 keeps locked case sets and baseline diffs stable. It exits 2 with a fix when an
 ID is missing, a score is not pass/fail, an Inspect log did not finish, or a
 promptfoo file mixes providers or prompts. The mappings follow the promptfoo output
-format version 3 and Inspect log format version 2 docs. They are tested
-against documented shapes and still need confirmation against real runs.
+format version 3 and Inspect log format version 2 docs. On 2026-12-09 both were
+checked against real offline runs: promptfoo 0.127.0 (`echo` provider,
+`--repeat 3`) and Inspect AI 0.3.296 (`mockllm`, `--epochs 3`). Repeats and
+epochs became trials, `severity` and `slices` metadata carried over, and two
+prompts in one promptfoo file or a missing `metadata.id` failed with a clear
+error. Inspect writes binary `.eval` logs by default; pass `--log-format json`
+or convert with `inspect log convert --to json --output-dir <dir>`.
 
 ### Any other tool: result rows
 
