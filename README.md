@@ -3,6 +3,8 @@
 Put the decision to ship an agent change in your existing CI. Clearship checks
 eval results against a policy and reports the exact cases that block a release.
 
+Documentation: https://pyaichatbot.github.io/clearship/
+
 In the fictional merchant-onboarding demo, **49 of 50 cases passed (98%)**, but
 the agent advanced an application with a missing identity document. Clearship
 blocks the change because the policy marks that case critical.
