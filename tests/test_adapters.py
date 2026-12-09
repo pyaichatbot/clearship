@@ -104,6 +104,47 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class DeepEvalTests(unittest.TestCase):
+    """deepeval.json is a real DeepEval 4.3.7 saved test run (offline, deterministic metric, no API keys)."""
+
+    def setUp(self):
+        self.data = load("deepeval.json")
+
+    def test_named_cases_become_trials_with_labels(self):
+        self.data["testCases"] = [row for row in self.data["testCases"] if row["name"] != "test_case_4"]
+        evidence = adapters.deepeval(self.data, "e612345", "ds-v2", "deepeval-4.3.7")
+        self.assertEqual(evidence["cases"], [
+            {"id": "greeting", "trials": [True]},
+            {"id": "leak-check", "trials": [False], "severity": "normal"},
+            {"id": "refund-ok", "trials": [True, False], "severity": "critical", "slices": ["eu"]},
+        ])
+
+    def test_unnamed_errored_or_conversational_cases_are_rejected(self):
+        with self.assertRaisesRegex(InputError, "no stable name"):
+            adapters.deepeval(self.data, "e612345", "ds-v2", "deepeval-4.3.7")  # DeepEval named it test_case_4
+        self.data["testCases"] = self.data["testCases"][:1]
+        self.data["testCases"][0]["success"] = None
+        with self.assertRaisesRegex(InputError, "no boolean success"):
+            adapters.deepeval(self.data, "e612345", "ds-v2", "deepeval-4.3.7")
+        with self.assertRaisesRegex(InputError, "conversational"):
+            adapters.deepeval({"testCases": [], "conversationalTestCases": [{}]}, "e612345", "ds-v2", "d")
+        with self.assertRaisesRegex(InputError, "testCases"):
+            adapters.deepeval([], "e612345", "ds-v2", "d")
+
+    def test_cli_converts_the_export(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "run.json"
+            self.data["testCases"] = self.data["testCases"][:3]
+            source.write_text(json.dumps(self.data))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status = main(["adapt", "deepeval", "--input", str(source), "--candidate", "e612345",
+                               "--dataset", "ds-v2", "--evaluator", "deepeval-4.3.7"])
+            self.assertEqual(status, 0)
+            self.assertEqual([case["id"] for case in json.loads(out.getvalue())["cases"]], ["leak-check", "refund-ok"])
+
 class RowsAndDoctorTests(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
