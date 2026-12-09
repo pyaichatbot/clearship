@@ -71,7 +71,7 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 | --- | --- |
 | A critical case fails while the average looks high | Blocks and names the case ID |
 | The pull request lowers the bar in the same change as the agent | With the moving-bar guard on, blocks with `policy_change` unless the looser policy has a recorded approval |
-| The build you tested is not the build you ship | Evidence for another revision is an error (exit 2). `promote` deploys only the approved artifact digest and model |
+| The build you tested is not the build you ship | Evidence for another revision is an error (exit 2). The `promote` Action stops the deploy unless the artifact digest and model match the approved manifest |
 
 ## Works with
 
