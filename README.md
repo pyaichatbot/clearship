@@ -46,7 +46,8 @@ controlled by the appropriate maintainers.
 Read the [integration guide](docs/integration.md), [architecture](docs/architecture.md),
 [roadmap to v1.0](docs/roadmap.md), and [v0.2 release preparation](docs/releasing.md).
 The GitHub Action, GitLab component, and provider examples are in maintainer
-review. No public package release or Marketplace listing has been made.
+review. PyPI holds a name-reservation placeholder (0.0.1) only, and no
+functional package release or Marketplace listing has been made.
 Independent GitHub PR and enterprise GitLab MR pass/block evidence is still
 pending.
 

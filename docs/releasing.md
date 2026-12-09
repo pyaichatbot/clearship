@@ -40,14 +40,14 @@ sha256sum dist/clearship-0.2.0-py3-none-any.whl
 | Unit suite | 14 tests pass on the default Python and on Python 3.11 and 3.13. |
 | Consumer shell flows | GitHub and GitLab fixtures produce pass (0) and block (1). Missing GitLab wheel and evidence produce execution error (2). |
 | Consumer configuration | YAML syntax parsed and fixture shell flows checked locally. This does not prove a live provider accepts the pipeline or enforces its merge setting. |
-| Strict MkDocs build | Not verified. The `mkdocs` command is unavailable in this environment. |
+| Strict MkDocs build | `./scripts/build-docs.sh` passes in strict mode with the pinned `docs/requirements.txt` toolchain. |
 | GitHub Marketplace, GitHub PR, enterprise GitLab MR | Pending maintainer publication and independent provider runs. |
 
 A local review-candidate wheel was built with setuptools 84.2.1 and
 `SOURCE_DATE_EPOCH=1796774400`. Its recorded checksum is:
 
 ```text
-SHA-256 01adbb33496e0c07586f9eb295b2543c8d466bcf04e0e533a39688ac023fbed4  clearship-0.2.0-py3-none-any.whl
+SHA-256 912892c52478ae7974af4b9179612388d50e8f337c1f0e12d4c87201458ce516  clearship-0.2.0-py3-none-any.whl
 ```
 
 This checksum identifies the current local review candidate. Rebuild the wheel
@@ -58,7 +58,7 @@ from the frozen reviewed revision and verify its checksum again before release.
 | GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Pending an independent repository run. |
 | GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Pending access to an enterprise instance and projects. |
 | GitHub Marketplace listing | Marketplace submission review and published listing URL. | Not submitted. |
-| PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Not published. |
+| PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Name-reservation placeholder 0.0.1 only; no functional release. |
 
 The examples use placeholders for the reviewed Action SHA, Clearship source
 SHA, GitLab namespace, and component ref. Replace each with a reviewed
@@ -67,7 +67,8 @@ repo-owned policy and is not a central enforcement recipe.
 
 ## Publication boundary
 
-Keep the candidate private to the maintainer review until the release owner
+The repository is public, so the review branch is visible. Keep the release
+unpublished (no package, tag, or Marketplace listing) until the release owner
 approves publication. After approval, publish the wheel and tag from the same
 reviewed revision, submit the Marketplace listing, verify the published
 artifacts and installation paths, and record their checksums and URLs. If an
@@ -75,10 +76,10 @@ artifact or provider check differs from the reviewed candidate, stop the
 release and repeat the affected checks from the corrected revision.
 
 For an approved publication, create an immutable `v0.2.0` Action tag and
-GitLab component tag `0.2.0`. Consumers can pin
-`pyaichatbot/clearship@v0.2.0` or the reviewed commit SHA. After reviewing the
-immutable release, maintain the rolling GitHub major tag `v0` as the opt-in
-convenience path. Move `v0` only to a reviewed v0 release. Record the old and
+GitLab component tag `0.2.0`. Consumers should pin the reviewed full commit
+SHA, or `pyaichatbot/clearship@v0.2.0` as the second option. After reviewing the
+immutable release, maintain the rolling GitHub major tag `v0` as an opt-in
+convenience that is not recommended. Move `v0` only to a reviewed v0 release. Record the old and
 new commit SHAs. For rollback, repoint `v0` to the previous known-good v0
 release and document the affected release. Exact version and commit pins stay
 unchanged.

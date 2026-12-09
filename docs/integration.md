@@ -36,14 +36,16 @@ The v0.2 reference is split into two workflows:
   then checks out the pull-request head for fixture data,
   binds the evidence to the actual pull-request SHA, and installs the locally
   built wheel without a package index. The fixture producer does not execute
-  candidate application code. Replace `candidate-fixture.json` with the
+  candidate application code. The demo fixture is read from the pull-request
+  head, so the PR author controls it: it is demo-only, and a real setup needs a
+  trusted evidence producer. Replace `candidate-fixture.json` with the
   contents of `blocked.json` to replay a block, then restore it to replay a
   pass. Its JSON decision artifact is run-attempt scoped. Markdown goes to
   the step summary.
 - [Publisher workflow](../examples/consumers/github/.github/workflows/clearship-publish.yml)
   runs on `workflow_run`, serializes updates per pull request, and grants
   `pull-requests: write` only to that downstream job. Replace its action ref
-  placeholder with the full reviewed Clearship commit SHA. It uploads a
+  placeholder with the full reviewed Clearship commit SHA. It posts a
   validated decision comment. Require the upstream job status separately.
 
 Copy the workflow pair into the consumer repository. Adjust the policy path
@@ -72,19 +74,25 @@ default branch. Never check out or execute pull-request code in the
 `workflow_run` job. The consuming repository controls the upstream gate
 workflow. Protect that configuration and the policy for central enforcement.
 
-After maintainer publication, the rolling major Action reference is
-`pyaichatbot/clearship@v0`. Pin `pyaichatbot/clearship@v0.2.0` or a full commit
-SHA when an immutable reference is required.
+After maintainer publication, pin the Action to a full commit SHA. The
+immutable `pyaichatbot/clearship@v0.2.0` tag is the second option. The rolling
+`pyaichatbot/clearship@v0` tag is a convenience only and is not recommended.
+
+The `token` input defaults to `GITHUB_TOKEN`. The publisher updates only a
+comment posted by `github-actions[bot]`, so a different token posts under a
+separate identity and is not matched on later runs.
 
 For an existing workflow, preserve your evaluator and add the gate after it.
 Use the exact source or merge-result revision that was evaluated. Require the
-stable `Clearship Gate / check` status through repository rules, then verify a
+stable `Clearship Gate / clearship-gate` status through repository rules, then verify a
 block, a pass, a missing report, and a superseded pull request on a real
 repository. Treat the comment as reviewer information. Merge queue support
 needs a separate `merge_group` path and live verification.
 
 The publisher fails closed if the upstream run has no pull-request association
-or has an ambiguous association. Fork and merge-queue support are unverified.
+or has an ambiguous association. GitHub omits the pull-request association
+for fork PRs, so the reference publisher skips them and fork PRs get no
+comment; the gate status still applies. Merge-queue support is unverified.
 
 Provider references: [GitHub `workflow_run` event and artifact access](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
 [workflow permissions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication),
@@ -97,7 +105,9 @@ The reusable component lives at
 GitLab component includes must refer to a component on the same instance. The
 [reference consumer](../examples/consumers/gitlab/.gitlab-ci.yml)
 uses `$CI_SERVER_FQDN`, admits direct merge-request pipelines only, and
-generates fixture evidence for the checked-out pipeline SHA. The policy and
+generates fixture evidence for the checked-out pipeline SHA. In merged-results
+pipelines `CI_COMMIT_SHA` is the merge-result commit, and the producer and the
+checker both bind that same SHA. The policy and
 fixture are repository-owned, so this sample does not provide a protected
 policy boundary. Replace `examples/merchant-onboarding/candidate-fixture.json`
 with the contents of `blocked.json` to replay a block, then restore it to
@@ -138,7 +148,7 @@ Provider references: [CI/CD components](https://docs.gitlab.com/ci/components/),
 | Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
 | GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
 | GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
-| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | No public PyPI release or Marketplace listing is implied by these examples. |
+| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | PyPI holds a name-reservation placeholder only (0.0.1), with no functional release. No Marketplace listing is implied by these examples. |
 
 ## Move from report to enforcement
 

@@ -1,9 +1,15 @@
 name: Clearship PR decision publisher
 description: Publish a completed Clearship decision from a trusted workflow_run event
+branding:
+  icon: shield
+  color: green
 inputs:
   token:
-    description: Token with pull-requests write permission
-    required: true
+    description: >-
+      Token with pull-requests write permission. Defaults to GITHUB_TOKEN; the
+      existing comment is matched only when it was posted as github-actions[bot].
+    required: false
+    default: ${{ github.token }}
   artifact-name:
     description: Exact artifact name uploaded by the gate workflow
     required: false
