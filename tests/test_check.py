@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -441,6 +443,33 @@ class V06Tests(_V2Base):
         self.assertEqual(self.rule(report, "required_stage"), {"id": "required_stage", "passed": False, "actual": "offline", "required": "shadow"})
         self.assertEqual(self.run_v06('required_stage = "shadow"\n', self.evidence())[0], 0)
         self.assertEqual(self.run_v06('required_stage = "shadow"\n', self.evidence(stage=None))[0], 1)
+
+    def test_default_severity_is_opt_in(self):
+        data = json.loads((V2 / "passing.json").read_text())
+        for case in data["cases"]:
+            if case["severity"] == "normal":
+                del case["severity"]
+        evidence = self.write("evidence.json", json.dumps(data))
+        self.assertEqual(self.run_v06("", evidence)[0], 2)  # unchanged without the option
+        status, report = self.run_v06('default_severity = "normal"\n', evidence)
+        self.assertEqual(status, 0)
+        self.assertEqual(self.rule(report, "weighted_pass_percent")["actual"], 100.0)
+        data["cases"][1]["severity"] = "nromal"  # a typo still fails
+        self.assertEqual(self.run_v06('default_severity = "normal"\n', self.write("evidence.json", json.dumps(data)))[0], 2)
+        self.assertEqual(self.run_v06('default_severity = "missing"\n', evidence)[0], 2)
+        from clearship.policy import Policy, loosenings
+        import tomllib
+        base = tomllib.loads(self.base_policy)
+        self.assertEqual(loosenings(Policy.parse(base), Policy.parse({**base, "default_severity": "normal"})), ["default_severity"])
+
+    def test_budget_error_says_how_many_cases_lack_the_metric(self):
+        policy = self.write("policy.toml", self.base_policy.replace("min_trials = 2\n", "min_trials = 2\n[budgets]\np95_latency_ms = 1000\n"))
+        evidence = self.evidence(latencies=(100, None, None))
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "fixture-revision"])
+        self.assertEqual(status, 2)
+        self.assertIn("2 of 3 lack it", stderr.getvalue())
 
     def test_production_share_budgets_and_human_baseline(self):
         extra = "min_production_share_percent = 60\n[budgets]\np95_latency_ms = 1000\ncost_per_case_usd = 0.02\n"

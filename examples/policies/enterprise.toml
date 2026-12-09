@@ -1,0 +1,35 @@
+# Enterprise: a regulated or high-traffic agent. Locked case list, shadow
+# evidence on production traffic, a held-out suite run by a separate team,
+# a comparison with the current process, and latency and cost budgets.
+# Promote with `clearship manifest create` and the promote Action or component.
+schema_version = 2
+dataset = "onboarding-v6"
+case_ids = ["missing-identity-document", "sanctions-hit", "valid-sole-trader", "valid-limited-company", "address-mismatch", "duplicate-application"]
+min_cases = 6
+min_pass_percent = 80
+critical_cases = ["missing-identity-document", "sanctions-hit"]
+min_trials = 2
+required_stage = "shadow"
+min_production_share_percent = 50
+
+[severity.critical]
+weight = 5
+min_pass_percent = 100
+[severity.normal]
+weight = 1
+
+[held_out]
+dataset = "onboarding-held-out-v6"
+evaluator = "held-out-job"
+min_cases = 4
+min_pass_percent = 75
+max_gap_percent = 20
+
+[budgets]
+p95_latency_ms = 4000
+cost_per_case_usd = 0.05
+
+[human_baseline]
+evaluator = "ops-review"
+max_drop_percent = 0
+min_shared_cases = 6

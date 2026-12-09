@@ -123,7 +123,8 @@ SHA-256 digest computed over the sorted case ID array.
   overall pass rate and configured tier thresholds are exact count-based
   comparisons. A tier with a threshold but no cases is skipped; lock the case
   set with `case_ids` when a tier must be present. If tiers are configured, every case must name a configured
-  severity. Severity labels must come from a trusted evaluator or protected
+  severity, unless the policy sets `default_severity = "<tier>"` (v0.6), which
+  applies to cases with no `severity`. An unknown tier is still an error. Severity labels must come from a trusted evaluator or protected
   evidence producer; evidence is not self-authenticating.
 - `slices` lists zero or more policy-configured slice names. Each slice has a
   `min_cases` and `min_pass_percent`; a missing or undersized slice blocks.
@@ -183,6 +184,7 @@ change that is not provably as strict as before:
 | `critical_cases:<id>` | Removed critical case. |
 | `case_ids` | Removed or changed case lock. |
 | `severity:<tier>` | Any weight change, added or removed tier, or lowered or removed tier threshold. |
+| `default_severity` | Added, removed or changed. |
 | `slices:<name>` | Removed slice, or lower `min_cases` or `min_pass_percent`. |
 | `held_out` | Removed suite, changed dataset or evaluator, lower threshold, or larger gap limit. |
 

@@ -1,5 +1,35 @@
 # Integrate Clearship
 
+## Choose a starting level
+
+Start small and add checks when a real incident or audit asks for them. Each
+level is a copy-and-edit policy in
+[`examples/policies`](../examples/policies/).
+
+| Level | Policy | Enforces | Leaves to you |
+| --- | --- | --- | --- |
+| Individual | [`starter.toml`](../examples/policies/starter.toml) | Minimum cases, pass rate, critical cases. Run with `--report-only` first. | Who may edit the policy and CI. |
+| Startup or team | [`team.toml`](../examples/policies/team.toml) | Adds severity weights, `default_severity` for exports with no severity column, a cost budget, and the moving-bar guard with `--approved-policy`. | Branch protection and review on the policy and gate workflow. |
+| Enterprise | [`enterprise.toml`](../examples/policies/enterprise.toml) | Adds a locked case list, shadow evidence from production traffic, held-out suite, comparison with the current process, latency budget, and promotion by digest. | Trusted evidence producers, protected environments, and a gate the change cannot edit. |
+
+Edge cases to know before you enforce:
+
+- **Solo maintainer.** GitHub does not let you approve your own pull request,
+  so code-owner review cannot protect the gate from you. For one person the
+  moving-bar guard records intent; it is not a control. That is usually fine.
+- **Partial telemetry.** A budget needs its metric on every case, or the check
+  exits 2 and says how many cases lack it. Leave the budget out until every
+  case records the metric.
+- **Cost of repeated trials.** `min_trials` above 1 multiplies eval cost. Keep
+  it at 1 and list only the cases that must not be flaky in `critical_cases`;
+  raise it when you can afford it.
+- **No package index.** The GitHub Action runs its bundled CLI and the GitLab
+  components install a wheel you supply, so neither installs anything at run
+  time. Air-gapped GitHub Enterprise Server still needs the Action mirrored.
+- **Not yet tested live:** pull requests from forks, Dependabot, and merge
+  queues or merge trains. Try these in report-only mode before you require the
+  gate.
+
 ## Start with your existing evaluator
 
 1. Run evals on a known revision and export the result to

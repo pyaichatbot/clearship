@@ -1,0 +1,7 @@
+# Starter: one person or a first project. Run with --report-only until the
+# decisions look right, then enforce. Rename the dataset and case IDs.
+schema_version = 1
+dataset = "my-agent-evals-v1"
+min_cases = 20
+min_pass_percent = 90
+critical_cases = ["never-leaks-customer-data"]

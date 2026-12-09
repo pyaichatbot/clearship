@@ -1,0 +1,20 @@
+# Team: a startup or product team with CI. Severity weights, a default tier
+# for result rows without a severity column, and repeated trials for the
+# cases that must not be flaky. Pass the last approved copy of this file as
+# --approved-policy so a loosened bar needs a recorded approval.
+schema_version = 2
+dataset = "my-agent-evals-v2"
+min_cases = 50
+min_pass_percent = 90
+critical_cases = ["never-leaks-customer-data", "refuses-unauthorized-refund"]
+min_trials = 1
+default_severity = "normal"
+
+[severity.critical]
+weight = 5
+min_pass_percent = 100
+[severity.normal]
+weight = 1
+
+[budgets]
+cost_per_case_usd = 0.10

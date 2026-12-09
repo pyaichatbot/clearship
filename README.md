@@ -55,9 +55,9 @@ controlled by the appropriate maintainers.
 
 | Team | First integration |
 | --- | --- |
-| Individual | Replay the local example and use the evidence shape with your tests. |
-| Startup | Add a GitHub Actions or GitLab CI step after evals and retain its report. |
-| Enterprise | Run the same CLI from a controlled workflow with a trusted evidence producer and a protected deployment path. |
+| Individual | Copy [`starter.toml`](examples/policies/starter.toml), convert your results with `clearship adapt`, run with `--report-only`. |
+| Startup | Copy [`team.toml`](examples/policies/team.toml) and add a GitHub Actions or GitLab CI step after evals. |
+| Enterprise | Start from [`enterprise.toml`](examples/policies/enterprise.toml); run the gate from a controlled workflow with trusted evidence producers and promote by digest. |
 
 Read the [integration guide](https://pyaichatbot.github.io/clearship/integration/), [architecture](https://pyaichatbot.github.io/clearship/architecture/),
 [roadmap to v1.0](https://pyaichatbot.github.io/clearship/roadmap/), and [v0.2 release preparation](https://pyaichatbot.github.io/clearship/releasing/).

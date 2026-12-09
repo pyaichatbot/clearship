@@ -62,6 +62,7 @@ class Policy:
     min_production_share_percent: int | None = None
     budgets: dict | None = None
     human_baseline: dict | None = None
+    default_severity: str | None = None
 
     @classmethod
     def parse(cls, value):
@@ -71,7 +72,7 @@ class Policy:
         _version(version, "policy")
         base = {"schema_version", "dataset", "min_cases", "min_pass_percent", "critical_cases"}
         extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out",
-                  "required_stage", "min_production_share_percent", "budgets", "human_baseline"}
+                  "required_stage", "min_production_share_percent", "budgets", "human_baseline", "default_severity"}
         if version == 1:
             _fields(value, base, "policy")
         elif value.keys() - base - extras or base - value.keys():
@@ -130,6 +131,9 @@ class Policy:
             if threshold is not None:
                 _percentage(threshold, f"policy.severity.{name}.min_pass_percent")
             parsed_severity[name] = {"weight": weight, "min_pass_percent": threshold}
+        default_severity = value.get("default_severity")
+        if default_severity is not None and default_severity not in parsed_severity:
+            raise InputError("policy.default_severity must name a tier in policy.severity")
         slices = value.get("slices", {})
         if not isinstance(slices, dict):
             raise InputError("policy.slices must be a table")
@@ -191,7 +195,7 @@ class Policy:
                     raise InputError(f"policy.budgets.{name} must be a finite non-negative number")
             budgets = {name: Fraction(str(limit)) for name, limit in budgets.items()}
         return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity,
-                   parsed_slices, held_out, stage, share, budgets, human)
+                   parsed_slices, held_out, stage, share, budgets, human, default_severity)
 
 
 @dataclass(frozen=True)
@@ -312,6 +316,8 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
             and (new["min_pass_percent"] is None or new["min_pass_percent"] < old["min_pass_percent"])
         ):
             found.append(f"severity:{tier}")
+    if candidate.default_severity != approved.default_severity:
+        found.append("default_severity")
     for name, old in sorted((approved.slices or {}).items()):
         new = (candidate.slices or {}).get(name)
         if new is None or new["min_cases"] < old["min_cases"] or new["min_pass_percent"] < old["min_pass_percent"]:
@@ -402,11 +408,13 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         if policy.min_trials > 1:
             short = sorted(case_id for case_id, case in evidence.cases.items() if len(case.trials) < policy.min_trials)
             rules.append({"id": "minimum_trials", "passed": not short, "case_ids": short, "required": policy.min_trials})
-        weights = {}
+        weights, tiers = {}, {}
         for case_id, case in evidence.cases.items():
-            if policy.severity and (case.severity not in policy.severity):
+            # A case without severity takes default_severity; an unknown tier is still an error.
+            tiers[case_id] = case.severity if case.severity is not None else policy.default_severity
+            if policy.severity and (tiers[case_id] not in policy.severity):
                 raise InputError(f"case {case_id} has missing or unconfigured severity")
-            weights[case_id] = policy.severity.get(case.severity, {"weight": 1})["weight"] if policy.severity else 1
+            weights[case_id] = policy.severity.get(tiers[case_id], {"weight": 1})["weight"] if policy.severity else 1
         weighted_total = sum(weights.values())
         weighted_passed = sum(weight for case_id, weight in weights.items() if evidence.cases[case_id].passed)
         percent = Fraction(weighted_passed * 100, weighted_total) if weighted_total else Fraction(0)
@@ -415,7 +423,7 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
             threshold = config["min_pass_percent"]
             if threshold is None:
                 continue
-            ids = [case_id for case_id, case in evidence.cases.items() if case.severity == tier]
+            ids = [case_id for case_id in evidence.cases if tiers[case_id] == tier]
             if not ids:
                 continue  # a tier with no cases has nothing to measure; coverage belongs to case_ids
             numerator = sum(weights[case_id] for case_id in ids if evidence.cases[case_id].passed)
@@ -446,7 +454,10 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         metric = BUDGETS[name]
         missing_metric = sorted(case_id for case_id, case in evidence.cases.items() if metric not in (case.metrics or {}))
         if missing_metric:
-            raise InputError(f"policy.budgets.{name} needs metrics.{metric} on every case; missing: {', '.join(missing_metric[:5])}")
+            raise InputError(
+                f"policy.budgets.{name} needs metrics.{metric} on every case; {len(missing_metric)} of {total} "
+                f"lack it, e.g. {', '.join(missing_metric[:5])}. Record it on every case or remove the budget."
+            )
         values = sorted(case.metrics[metric] for case in evidence.cases.values())
         if name == "p95_latency_ms":
             actual = values[max(0, -(-95 * len(values) // 100) - 1)] if values else None  # nearest-rank p95
