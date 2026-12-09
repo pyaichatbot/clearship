@@ -1,6 +1,7 @@
 """Command-line entry point shared by local runs and CI."""
 
 import argparse
+import dataclasses
 import csv
 import io
 import hashlib
@@ -116,6 +117,9 @@ def _doctor(args):
         if args.candidate is None:
             print("note no --candidate given; using the evidence candidate, which CI must not do")
         try:
+            if policy.held_out is not None:
+                print("note held-out evidence is not checked here; the check needs --held-out")
+                policy = dataclasses.replace(policy, held_out=None)
             decision = evaluate(policy, evidence, candidate)["decision"]
             line(True, f"policy and evidence are compatible; the check would return {decision}")
         except ValueError as error:
