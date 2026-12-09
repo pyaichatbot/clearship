@@ -64,7 +64,7 @@ from the frozen reviewed revision and verify its checksum again before release.
 | GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Verified on pyaichatbot/clearship-demo PRs #1 and #2. |
 | GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Verified on self-managed GitLab CE 19.6.3 (Free). Enterprise tiers and merged-results pipelines pending. |
 | GitHub Marketplace listing | Marketplace submission review and published listing URL. | Listed: https://github.com/marketplace/actions/clearship-release-gate |
-| PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Name-reservation placeholder 0.0.1 only; no functional release. |
+| PyPI package | Authorized package publication followed by a clean install through the public adoption path. | 0.2.1 published from tag v0.2.1: v0.2.0 code with corrected README and package metadata, built with `SOURCE_DATE_EPOCH`. 0.2.0 was never uploaded because its README predated the Marketplace listing. |
 
 The examples use placeholders for the reviewed Action SHA, Clearship source
 SHA, GitLab namespace, and component ref. Replace each with a reviewed

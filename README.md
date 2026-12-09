@@ -1,6 +1,6 @@
 # Clearship
 
-[Documentation](https://pyaichatbot.github.io/clearship/) · [v0.2 integration preview](docs/integration.md)
+[Documentation](https://pyaichatbot.github.io/clearship/) · [GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate) · [PyPI](https://pypi.org/project/clearship/)
 
 Put the decision to ship an agent change in your existing CI. Clearship checks
 eval results against a policy and reports the exact cases that block a release.
@@ -26,10 +26,10 @@ PYTHONPATH=src python3 -m clearship check \
   --evidence examples/merchant-onboarding/passing.json --candidate mock-passing
 ```
 
-To install the CLI from the checkout, use `python -m pip install .` in a
-virtual environment. For a new project, copy the example policy and assign
+Install the CLI with `python -m pip install clearship==0.2.1` in a virtual
+environment. For a new project, copy the example policy and assign
 case IDs meaningful to your workflow. For an existing project, export your
-current eval results as [Clearship evidence](docs/contracts.md).
+current eval results as [Clearship evidence](https://pyaichatbot.github.io/clearship/contracts/).
 
 ## Use it in CI
 
@@ -44,7 +44,7 @@ On GitHub Actions, add one step after your evaluator:
 
 The step fails the job on a block, writes the decision to the job summary, and
 uploads the JSON report so the optional
-[publisher](docs/integration.md#github-actions) can comment on the pull request.
+[publisher](https://pyaichatbot.github.io/clearship/integration/#github-actions) can comment on the pull request.
 It needs only Python 3.11 or later on the runner and installs nothing.
 See a [blocked PR](https://github.com/pyaichatbot/clearship-demo/pull/1) and a
 [passing PR](https://github.com/pyaichatbot/clearship-demo/pull/2).
@@ -59,12 +59,12 @@ controlled by the appropriate maintainers.
 | Startup | Add a GitHub Actions or GitLab CI step after evals and retain its report. |
 | Enterprise | Run the same CLI from a controlled workflow with a trusted evidence producer and a protected deployment path. |
 
-Read the [integration guide](docs/integration.md), [architecture](docs/architecture.md),
-[roadmap to v1.0](docs/roadmap.md), and [v0.2 release preparation](docs/releasing.md).
+Read the [integration guide](https://pyaichatbot.github.io/clearship/integration/), [architecture](https://pyaichatbot.github.io/clearship/architecture/),
+[roadmap to v1.0](https://pyaichatbot.github.io/clearship/roadmap/), and [v0.2 release preparation](https://pyaichatbot.github.io/clearship/releasing/).
 v0.2.0 is released and listed on the
 [GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
-PyPI holds a name-reservation placeholder (0.0.1) only; a functional PyPI
-release will follow.
+The CLI is on [PyPI](https://pypi.org/project/clearship/) as 0.2.1, the same
+code as v0.2.0 with corrected package metadata.
 The gate has blocked and passed real changes on
 [GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
 self-managed GitLab CE 19.6.3 instance. Enterprise GitLab tiers and
@@ -78,15 +78,15 @@ Inspired by Anthropic's account of how its forward-deployed engineers take agent
 from acceptance criteria through evaluation and go-live review. [Read the article](https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents).
 Clearship owns one thread through that process: it keeps the agreed
 acceptance criteria fixed from the first eval to sign-off. See
-[which steps it covers](docs/article-coverage.md).
+[which steps it covers](https://pyaichatbot.github.io/clearship/article-coverage/).
 
-[Apache 2.0](LICENSE)
+[Apache 2.0](https://github.com/pyaichatbot/clearship/blob/main/LICENSE)
 
 ## Contributing
 
-Read the [delivery and maintenance workflow](docs/delivery-workflow.md) and the
-[repository contributor instructions](AGENTS.md) for design, implementation,
-verification, and release practices. See [operations](docs/operations.md) for
+Read the [delivery and maintenance workflow](https://pyaichatbot.github.io/clearship/delivery-workflow/) and the
+[repository contributor instructions](https://github.com/pyaichatbot/clearship/blob/main/AGENTS.md) for design, implementation,
+verification, and release practices. See [operations](https://pyaichatbot.github.io/clearship/operations/) for
 error handling and the planned OpenTelemetry integration.
 
 ### Codex and Claude Code

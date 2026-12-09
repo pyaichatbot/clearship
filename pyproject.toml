@@ -4,12 +4,32 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clearship"
-version = "0.2.0"
+version = "0.2.1"
 description = "Evaluate release evidence for AI agents in existing CI pipelines"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = []
+keywords = ["ai-agents", "llm", "evals", "release-gate", "ci", "github-actions", "gitlab-ci"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/pyaichatbot/clearship"
+Documentation = "https://pyaichatbot.github.io/clearship/"
+Source = "https://github.com/pyaichatbot/clearship"
+Issues = "https://github.com/pyaichatbot/clearship/issues"
+Changelog = "https://github.com/pyaichatbot/clearship/releases"
 
 [project.scripts]
 clearship = "clearship.cli:main"
