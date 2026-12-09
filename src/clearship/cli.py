@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import importlib.metadata
 import json
 import math
 import re
@@ -10,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from clearship import adapters
+from clearship import __version__, adapters
 from clearship.policy import Evidence, InputError, Policy, evaluate, loosenings
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
@@ -107,11 +106,7 @@ def _adapt(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check agent release evidence.")
-    try:
-        version = importlib.metadata.version("clearship")
-    except importlib.metadata.PackageNotFoundError:
-        version = "unknown (not installed)"
-    parser.add_argument("--version", action="version", version=f"clearship {version}")
+    parser.add_argument("--version", action="version", version=f"clearship {__version__}")
     subcommands = parser.add_subparsers(dest="command", required=True)
     check = subcommands.add_parser("check", help="evaluate candidate evidence against a policy")
     check.add_argument("--policy", type=Path, required=True)
