@@ -65,10 +65,10 @@ def promptfoo(data, candidate, dataset, evaluator):
         if type(row.get("success")) is not bool:
             raise InputError(f"promptfoo test {case_id} has no boolean success")
         provider = row.get("provider")
-        providers.add(str(provider.get("id") if isinstance(provider, dict) else provider))
+        providers.add((str(provider.get("id") if isinstance(provider, dict) else provider), row.get("promptIdx")))
         parsed.append((case_id, row["success"], _labels(metadata)))
     if len(providers) > 1:
-        raise InputError("promptfoo output mixes providers; evaluate one candidate per output file")
+        raise InputError("promptfoo output mixes providers or prompts; evaluate one candidate per output file")
     return _evidence(parsed, candidate, dataset, evaluator)
 
 

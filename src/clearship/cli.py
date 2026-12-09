@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import importlib.metadata
 import json
 import math
 import re
@@ -10,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from clearship import adapters, manifest
+from clearship import __version__, adapters, manifest
 from clearship.policy import Evidence, InputError, Policy, evaluate, loosenings
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
@@ -147,11 +146,7 @@ def _manifest(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check agent release evidence.")
-    try:
-        version = importlib.metadata.version("clearship")
-    except importlib.metadata.PackageNotFoundError:
-        version = "unknown (not installed)"
-    parser.add_argument("--version", action="version", version=f"clearship {version}")
+    parser.add_argument("--version", action="version", version=f"clearship {__version__}")
     subcommands = parser.add_subparsers(dest="command", required=True)
     check = subcommands.add_parser("check", help="evaluate candidate evidence against a policy")
     check.add_argument("--policy", type=Path, required=True)
@@ -194,7 +189,7 @@ def main(argv=None):
     check_manifest.add_argument("--manifest", type=Path, required=True)
     check_manifest.add_argument("--root", type=Path, default=Path("."), help="directory manifest paths are relative to")
     check_manifest.add_argument("--artifact-digest", help="sha256:<hex> of the artifact about to be deployed")
-    check_manifest.add_argument("--model-id", help="model ID the deployment will actually call")
+    check_manifest.add_argument("--model-id", required=True, help="model ID the deployment will actually call")
     args = parser.parse_args(argv)
     if args.command == "adapt":
         return _adapt(args)

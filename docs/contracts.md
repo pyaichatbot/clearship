@@ -264,9 +264,11 @@ refuses a report that is not `pass` or whose `policy_sha256` or
 ```
 
 `clearship manifest verify --manifest release-manifest.json` recomputes every
-digest under `--root` (default: the current directory). Pass
-`--artifact-digest` and `--model-id` with the values the deployment will
-actually use. It prints `verified`, the sorted `failures` and the
+digest under `--root` (default: the current directory). `--model-id` is
+required: pass the model ID the deployment will actually call. When the
+manifest records only an artifact digest, `--artifact-digest` with the digest
+about to be deployed is required too; without it verification is an input
+error. It prints `verified`, the sorted `failures` and the
 `manifest_sha256`.
 
 | Exit | Meaning |
