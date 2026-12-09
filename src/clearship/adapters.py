@@ -1,8 +1,9 @@
 """Convert eval-tool output into schema v2 evidence.
 
-Field mappings follow the promptfoo output docs (output format version 3) and
-the Inspect AI EvalLog docs (log format version 2), read 2026-12-09. They are
-built from documentation and hand-made fixtures, not yet from real runs.
+Field mappings follow the promptfoo output docs (output format version 3),
+the Inspect AI EvalLog docs (log format version 2), read 2026-12-09, and the
+DeepEval saved test run. They were checked against real runs of promptfoo
+0.127.0, Inspect AI 0.3.296 and DeepEval 4.3.7.
 Case IDs come only from explicit IDs, never from row positions, so locked case
 sets and baseline diffs stay stable when tests are reordered.
 """
@@ -101,6 +102,32 @@ def inspect(data, candidate, dataset, evaluator, scorer=None):
                 "use a scorer that returns C/I, true/false, or 1/0"
             )
         parsed.append((case_id, value in _TRUE, _labels(sample.get("metadata"))))
+    return _evidence(parsed, candidate, dataset, evaluator)
+
+
+def deepeval(data, candidate, dataset, evaluator):
+    """Map a DeepEval saved test run (DEEPEVAL_RESULTS_FOLDER); test cases sharing a name are trials.
+
+    Checked against DeepEval 4.3.7. A case passes when DeepEval marks it
+    successful, that is when every metric on it passed.
+    """
+    if not isinstance(data, dict) or not isinstance(data.get("testCases"), list):
+        raise InputError("DeepEval output must be a saved test run with a testCases array (set DEEPEVAL_RESULTS_FOLDER)")
+    if data.get("conversationalTestCases"):
+        raise InputError("DeepEval conversational test cases are not supported; export single-turn test cases")
+    parsed = []
+    for row in data["testCases"]:
+        if not isinstance(row, dict):
+            raise InputError("DeepEval test cases must be objects")
+        name = row.get("name")
+        if not isinstance(name, str) or not name or name == f"test_case_{row.get('order')}":  # DeepEval's positional default
+            raise InputError(
+                f"DeepEval test case {row.get('order', '?')} has no stable name; "
+                "pass LLMTestCase(name=<stable-case-id>, ...)"
+            )
+        if type(row.get("success")) is not bool:
+            raise InputError(f"DeepEval test case {name} has no boolean success; a metric may have errored")
+        parsed.append((name, row["success"], _labels(row.get("metadata"))))
     return _evidence(parsed, candidate, dataset, evaluator)
 
 

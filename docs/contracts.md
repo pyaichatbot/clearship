@@ -66,6 +66,7 @@ optional except `trials` on each case.
 schema_version = 2
 dataset = "merchant-onboarding-v2"
 case_ids = ["missing-identity-document", "valid-merchant", "minority-case"]
+# case_content_sha256 = "<64 hex>"  # optional: SHA-256 of the case contents (inputs, expected outputs, rubric)
 min_cases = 3
 min_pass_percent = 95
 critical_cases = ["missing-identity-document"]
@@ -114,6 +115,13 @@ min_cases = 1
 This policy and evidence pair passes. A digest-only lock is useful when the
 protected policy should not list the full case manifest; use the lowercase
 SHA-256 digest computed over the sorted case ID array.
+
+`case_content_sha256` is an optional lowercase SHA-256 of the case contents:
+inputs, expected outputs and the grading rubric, for example
+`shasum -a 256 dataset.jsonl` over the file your evaluator reads. Clearship
+does not read the dataset; compute the digest in the same protected job that
+runs the evaluator, so the value changes whenever the contents change. It is
+used only by the policy-change guard below.
 
 - `trials` is a non-empty array of booleans; a case passes only when every
   trial passes. `min_trials` enforces a minimum count. Mixed results are
@@ -179,7 +187,8 @@ change that is not provably as strict as before:
 
 | Entry | Meaning |
 | --- | --- |
-| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset unless both policies lock the same case list (`case_ids` or `case_manifest_sha256`). |
+| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset. A rename is not a loosening only when both policies lock the same case list (`case_ids` or `case_manifest_sha256`) and carry the same `case_content_sha256`. |
+| `case_content_sha256` | Removed or changed content digest: the cases or rubric changed. |
 | `min_cases`, `min_pass_percent`, `min_trials` | Lower value. |
 | `critical_cases:<id>` | Removed critical case. |
 | `case_ids` | Removed or changed case lock. |

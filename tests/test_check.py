@@ -368,20 +368,52 @@ class V04Tests(_V2Base):
             import tomllib
             self.assertIn(expected, loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(policy))))
 
-    def test_dataset_rename_needs_approval_only_without_the_same_case_lock(self):
+    def test_dataset_rename_needs_approval_unless_cases_and_contents_are_pinned(self):
         from clearship.policy import Policy, loosenings
         import tomllib
         rename = ('dataset = "merchant-onboarding-v2"', 'dataset = "merchant-onboarding-v3"')
-        unlocked = self.base_policy.replace('case_ids = ["critical-document", "majority-case", "minority-case"]\n', "")
+        content = 'min_trials = 2\ncase_content_sha256 = "' + "c" * 64 + '"'
+        pinned = self.base_policy.replace("min_trials = 2", content)
+        unlocked = pinned.replace('case_ids = ["critical-document", "majority-case", "minority-case"]\n', "")
         digest_only = unlocked.replace("min_trials = 2", 'min_trials = 2\ncase_manifest_sha256 = "' + "a" * 64 + '"')
-        for base, expected in ((self.base_policy, []), (digest_only, []), (unlocked, ["dataset"])):
+        for base, expected in (
+            (pinned, []),                       # honest rename: same case list, same contents
+            (digest_only, []),
+            (unlocked, ["dataset"]),            # no case lock
+            (self.base_policy, ["dataset"]),    # lock but no content digest
+        ):
             found = loosenings(Policy.parse(tomllib.loads(base)), Policy.parse(tomllib.loads(base.replace(*rename))))
             self.assertEqual(found, expected)
-        renamed_and_relocked = self.base_policy.replace(*rename).replace('"minority-case"]', '"minority-case", "new-case"]')
-        found = loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(renamed_and_relocked)))
+        rubric_changed = pinned.replace(*rename).replace("c" * 64, "d" * 64)
+        found = loosenings(Policy.parse(tomllib.loads(pinned)), Policy.parse(tomllib.loads(rubric_changed)))
+        self.assertEqual(found, ["dataset", "case_content_sha256"])
+        relocked = pinned.replace(*rename).replace('"minority-case"]', '"minority-case", "new-case"]')
+        found = loosenings(Policy.parse(tomllib.loads(pinned)), Policy.parse(tomllib.loads(relocked)))
         self.assertEqual(found, ["dataset", "case_ids"])
         lighter = loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(self.base_policy.replace("weight = 5", "weight = 4"))))
         self.assertEqual(lighter, ["severity:critical"])
+        from clearship.policy import InputError
+        with self.assertRaisesRegex(InputError, "case_content_sha256"):
+            Policy.parse(tomllib.loads(pinned.replace("c" * 64, "C" * 64)))
+
+    def test_rename_with_changed_rubric_blocks_through_the_cli(self):
+        content = 'min_trials = 2\ncase_content_sha256 = "' + "c" * 64 + '"'
+        pinned = self.base_policy.replace("min_trials = 2", content)
+        approved = self.write("approved.toml", pinned)
+        evidence = json.loads((V2 / "passing.json").read_text())
+        evidence["dataset"] = "merchant-onboarding-v3"
+        renamed_evidence = self.write("renamed.json", json.dumps(evidence))
+        renamed = pinned.replace('dataset = "merchant-onboarding-v2"', 'dataset = "merchant-onboarding-v3"')
+        report_path = self.directory / "r.json"
+        for policy_text, expected_status, expected_ids in (
+            (renamed, 0, []),
+            (renamed.replace("c" * 64, "d" * 64), 1, ["dataset", "case_content_sha256"]),
+        ):
+            policy = self.write("policy.toml", policy_text)
+            status = main(["check", "--policy", str(policy), "--evidence", str(renamed_evidence), "--candidate",
+                           "fixture-revision", "--report", str(report_path), "--approved-policy", str(approved)])
+            rule = json.loads(report_path.read_text())["rules"][-1]
+            self.assertEqual((status, rule["id"], rule["case_ids"]), (expected_status, "policy_change", expected_ids))
 
     def test_approval_covers_exact_bytes_and_a_tightening_needs_none(self):
         loosened = self.base_policy.replace("min_pass_percent = 80", "min_pass_percent = 70")
