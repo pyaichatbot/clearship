@@ -1,0 +1,11 @@
+{
+  "schema_version": 2,
+  "candidate": "fixture-revision",
+  "dataset": "merchant-onboarding-v2",
+  "evaluator": "fixture-evaluator",
+  "cases": [
+    {"id": "critical-document", "trials": [true, false], "severity": "critical", "slices": [], "metadata": {"rationale": "ignored"}},
+    {"id": "majority-case", "trials": [true, true], "severity": "normal", "slices": []},
+    {"id": "minority-case", "trials": [true, true], "severity": "normal", "slices": ["minority"]}
+  ]
+}

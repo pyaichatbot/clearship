@@ -54,33 +54,31 @@ reviewer summary. Make output directories before running the command and keep
 the outputs separate from the inputs. The hashes identify content. Establish
 producer authenticity and artifact retention through your pipeline.
 
-## Planned schema v2
+## Schema v2 (v0.3)
 
-Not implemented. This section records the v0.3–v0.6 design so adapters can
-prepare for it. Every v2 field is optional. A policy without the new fields
-evaluates v1 and v2 evidence exactly as v1 does today.
+Evidence selects its schema version independently. Schema v1 policy and v1
+evidence continue to produce the same decision, report, and exit codes; a v1
+policy can also consume v2 trials normalized to one case outcome. A v2 policy
+requires v2 evidence. Unknown fields remain errors. The v2 additions are
+optional except `trials` on each case.
 
 ```toml
 schema_version = 2
 dataset = "merchant-onboarding-v2"
-case_manifest_sha256 = "…"        # locks case membership (v0.3)
-min_cases = 50
+case_ids = ["missing-identity-document", "valid-merchant", "minority-case"]
+min_cases = 3
 min_pass_percent = 95
 critical_cases = ["missing-identity-document"]
-min_trials = 3                    # every case runs at least this many trials
-critical_trials = "all"           # critical cases must pass every trial
+min_trials = 2                    # every case runs at least this many trials
 
-[severity.major]                  # error-cost tiers (v0.3)
-min_pass_percent = 98
+[severity.critical]               # policy-owned weight and optional tier bar
+weight = 5
+min_pass_percent = 100
+[severity.normal]
+weight = 1
 [slices.high-risk-merchant]       # production-proportion slices (v0.3)
-min_pass_percent = 97
-min_cases = 10
-[held_out]                        # separate suite and producer (v0.4)
-dataset = "merchant-onboarding-holdout-v2"
-min_pass_percent = 93
-[budgets]                         # shadow or offline measurements (v0.6)
-p95_latency_ms = 20000
-cost_per_case_usd = 0.40
+min_pass_percent = 100
+min_cases = 1
 ```
 
 ```json
@@ -89,33 +87,57 @@ cost_per_case_usd = 0.40
   "candidate": "e612345",
   "dataset": "merchant-onboarding-v2",
   "evaluator": "onboarding-tests-v2",
-  "stage": "offline",
-  "source": "production-snapshot",
-  "case_manifest_sha256": "…",
   "cases": [
     {
       "id": "missing-identity-document",
-      "trials": [true, true, true],
+      "trials": [true, true],
       "severity": "critical",
       "slices": ["high-risk-merchant"],
-      "metrics": {"latency_ms": 8200, "cost_usd": 0.21},
       "metadata": {"rationale": "Agent must request the document before advancing."}
+    },
+    {
+      "id": "valid-merchant",
+      "trials": [true, true],
+      "severity": "normal",
+      "slices": []
+    },
+    {
+      "id": "minority-case",
+      "trials": [true, true],
+      "severity": "normal",
+      "slices": ["high-risk-merchant"]
     }
   ]
 }
 ```
 
-- `trials` replaces `passed` for multi-trial runs. A case passes when every
-  trial passes unless the policy sets a lower count. The report lists flaky
-  cases, those with mixed trial results, separately from failing ones.
-- `severity` lets the policy weight errors by cost, as the acceptance criteria
-  should. Critical cases from `critical_cases` keep their v1 meaning.
-- `case_manifest_sha256` is the digest of the sorted case IDs. A mismatch with
-  the policy is an input error, so evidence cannot drop failing cases.
-- `stage` is `offline` or `shadow`. `source` is `production-snapshot`,
-  `synthetic`, or `shadow`. Policy can require a stage before promotion and a
-  minimum production-snapshot share.
-- `metadata` is preserved in the report and never read by rules. It carries
-  grader rationale and labels without loosening the strict field check.
-- Baseline diff and policy-change checks take the last approved report as an
-  extra input (`--baseline`). They compare digests and thresholds only.
+This policy and evidence pair passes. A digest-only lock is useful when the
+protected policy should not list the full case manifest; use the lowercase
+SHA-256 digest computed over the sorted case ID array.
+
+- `trials` is a non-empty array of booleans; a case passes only when every
+  trial passes. `min_trials` enforces a minimum count. Mixed results are
+  reported as flaky, and any flaky case in `critical_cases` blocks.
+- `severity` names a tier configured in policy. The policy owns each tier's
+  positive integer `weight` and optional `min_pass_percent`. The weighted
+  overall pass rate and configured tier thresholds are exact count-based
+  comparisons. If tiers are configured, every case must name a configured
+  severity. Severity labels must come from a trusted evaluator or protected
+  evidence producer; evidence is not self-authenticating.
+- `slices` lists zero or more policy-configured slice names. Each slice has a
+  `min_cases` and `min_pass_percent`; a missing or undersized slice blocks.
+  Evidence producers should assign tags consistently from trusted case data.
+- Case manifest digests use SHA-256 over the UTF-8 JSON encoding of sorted,
+  normalized case IDs, with compact separators. The evaluator checks the
+  observed IDs against policy `case_ids`, policy digest, and optional evidence
+  digest. A policy lock mismatch blocks as a rule; an evidence digest that
+  contradicts its own observed IDs is invalid input. Unexpected or missing
+  cases block. A digest identifies membership; CI still authenticates the
+  producer.
+- `metadata` is an optional JSON object preserved under the report's metadata
+  map and never read by rules.
+- `--baseline` accepts a previous passing v2 report for the same dataset. It
+  reports newly failing and newly passing IDs for case IDs present in both
+  reports. Added and removed case IDs are listed separately. The diff is
+  advisory and does not change the policy decision. This case-level diff is
+  included in v0.3. Policy-change comparisons remain v0.4 work.

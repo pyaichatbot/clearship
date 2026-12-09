@@ -24,6 +24,19 @@ TIMEOUT_SECONDS = 10
 MAX_COMMENT_CHARS = 65_536
 MAX_COMMENT_PAGES = 10
 BOT_LOGIN = "github-actions[bot]"
+_IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,255}", re.ASCII)
+_RULE_SHAPES = {
+    "minimum_cases": {"id", "passed", "actual", "required"},
+    "minimum_pass_percent": {"id", "passed", "actual", "required"},
+    "weighted_pass_percent": {"id", "passed", "actual", "required"},
+    "minimum_trials": {"id", "passed", "case_ids", "required"},
+    "critical_coverage": {"id", "passed", "case_ids"},
+    "critical_failures": {"id", "passed", "case_ids"},
+    "critical_flaky": {"id", "passed", "case_ids"},
+    "locked_case_manifest": {
+        "id", "passed", "expected_sha256", "actual_sha256", "missing_case_ids", "unexpected_case_ids",
+    },
+}
 
 
 class PublishError(Exception):
@@ -146,13 +159,12 @@ def _read_event(path):
 
 
 def _render_report(report):
-    """Render validated fields only; artifact Markdown remains untrusted."""
-    identifier = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,255}", re.ASCII)
+    """Render the bounded, validated report fields; metadata stays inert."""
     candidate = report.get("candidate")
     if not isinstance(candidate, str) or not re.fullmatch(r"[0-9a-fA-F]{40,64}", candidate):
         raise PublishError("decision report candidate is not a full Git revision")
     for field in ("dataset", "evaluator"):
-        if not isinstance(report.get(field), str) or not identifier.fullmatch(report[field]):
+        if not isinstance(report.get(field), str) or not _IDENTIFIER.fullmatch(report[field]):
             raise PublishError(f"decision report {field} is invalid")
     total, passed = report.get("total_cases"), report.get("passed_cases")
     rules, failed = report.get("rules"), report.get("failed_case_ids")
@@ -160,44 +172,106 @@ def _render_report(report):
         raise PublishError("decision report case counts are invalid")
     if not isinstance(rules, list) or len(rules) > 100 or not isinstance(failed, list) or len(failed) > 10000:
         raise PublishError("decision report contains invalid rule or failure lists")
+    evidence_v2 = report.get("evidence_schema_version") == 2
+    failed = _case_ids(failed)
+    if total - passed != len(failed):
+        raise PublishError("decision report counts do not match its failed case IDs")
     lines = [f"{MARKER}", "", f"## Clearship — {report['decision'].upper()}", "",
              f"Candidate: `{candidate}`", "", f"Dataset: `{report['dataset']}` · Evaluator: `{report['evaluator']}`",
              "", f"Cases passed: {passed}/{total}", ""]
     for rule in rules:
-        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str) or not identifier.fullmatch(rule["id"]):
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            raise PublishError("decision report contains an invalid rule")
+        rule_id = rule["id"]
+        prefix = "severity:" if rule_id.startswith("severity:") else "slice:" if rule_id.startswith("slice:") else None
+        if not (_IDENTIFIER.fullmatch(rule_id) or evidence_v2 and prefix and _IDENTIFIER.fullmatch(rule_id[len(prefix):])):
             raise PublishError("decision report contains an invalid rule")
         if type(rule.get("passed")) is not bool:
             raise PublishError("decision report contains an invalid rule result")
+        allowed = _RULE_SHAPES.get(rule_id)
+        if evidence_v2 and rule_id.startswith("severity:"):
+            allowed = {"id", "passed", "actual", "required", "case_ids"}
+        if evidence_v2 and rule_id.startswith("slice:"):
+            allowed = {"id", "passed", "actual", "required", "total_cases", "min_cases", "failed_case_ids"}
+        if allowed is None or rule.keys() != allowed:
+            raise PublishError("decision report contains an unsupported rule shape")
         detail = ""
-        if "case_ids" in rule:
-            ids = rule["case_ids"]
-            if not isinstance(ids, list) or any(not isinstance(value, str) or not identifier.fullmatch(value) for value in ids):
-                raise PublishError("decision report contains invalid case IDs")
-            detail = ", ".join(f"`{value}`" for value in ids)
-        elif "required" in rule:
-            actual, required = rule.get("actual"), rule["required"]
-            if (actual is not None and type(actual) not in (int, float)) or type(required) not in (int, float):
-                raise PublishError("decision report contains invalid rule thresholds")
-            if isinstance(actual, float) and not math.isfinite(actual):
-                raise PublishError("decision report contains a non-finite rule value")
-            detail = f"actual {actual}, required {required}"
+        if rule_id in ("critical_coverage", "critical_failures", "critical_flaky"):
+            detail = ", ".join(f"`{value}`" for value in _case_ids(rule.get("case_ids")))
+        elif rule_id in ("minimum_cases", "minimum_pass_percent") or (
+            evidence_v2 and rule_id in ("minimum_trials", "weighted_pass_percent")
+        ):
+            if rule_id == "minimum_trials":
+                required = rule["required"]
+                if type(required) is not int or required < 1:
+                    raise PublishError("decision report contains invalid rule thresholds")
+                ids = _case_ids(rule["case_ids"])
+                detail = f"requires {required} trials"
+                if ids:
+                    detail += " for " + ", ".join(f"`{value}`" for value in ids)
+            else:
+                actual, required = _rule_numbers(rule, allow_none=rule_id in ("minimum_pass_percent", "weighted_pass_percent"))
+                detail = f"actual {actual}, required {required}"
+        elif evidence_v2 and rule_id == "locked_case_manifest":
+            missing = _case_ids(rule.get("missing_case_ids"))
+            unexpected = _case_ids(rule.get("unexpected_case_ids"))
+            for field in ("expected_sha256", "actual_sha256"):
+                digest = rule.get(field)
+                if digest is not None and (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                    raise PublishError("decision report contains an invalid case manifest digest")
+            detail = ", ".join(f"`{value}`" for value in missing + unexpected)
+        elif evidence_v2 and (rule_id.startswith("severity:") or rule_id.startswith("slice:")):
+            prefix = "severity:" if rule_id.startswith("severity:") else "slice:"
+            if not _IDENTIFIER.fullmatch(rule_id[len(prefix):]):
+                raise PublishError("decision report contains an invalid rule identifier")
+            actual, required = _rule_numbers(rule, allow_none=True)
+            field = "case_ids" if prefix == "severity:" else "failed_case_ids"
+            ids = _case_ids(rule.get(field))
+            if prefix == "slice:" and any(type(rule.get(key)) is not int or rule[key] < 0 for key in ("total_cases", "min_cases")):
+                raise PublishError("decision report contains invalid slice counts")
+            detail = f"actual {actual}, required {required}; " + ", ".join(f"`{value}`" for value in ids)
         else:
             raise PublishError("decision report contains an unsupported rule shape")
         result = "PASS" if rule["passed"] else "BLOCK"
-        lines.append(f"- **{result}** `{rule['id']}`" + (f" ({detail})" if detail else ""))
+        lines.append(f"- **{result}** `{rule_id}`" + (f" ({detail})" if detail else ""))
     if failed:
-        if any(not isinstance(value, str) or not identifier.fullmatch(value) for value in failed):
-            raise PublishError("decision report contains invalid failed case IDs")
         lines.extend(["", "Failed cases: " + ", ".join(f"`{value}`" for value in failed)])
+    rule_ids = [rule.get("id") if isinstance(rule, dict) else None for rule in rules]
+    if len(set(rule_ids)) != len(rule_ids):
+        raise PublishError("decision report contains duplicate rules")
     expected_rule_ids = ["minimum_cases", "minimum_pass_percent", "critical_coverage", "critical_failures"]
-    if len(rules) != 4 or [rule.get("id") if isinstance(rule, dict) else None for rule in rules] != expected_rule_ids:
+    if not evidence_v2 and rule_ids != expected_rule_ids:
         raise PublishError("decision report rules do not match the supported policy contract")
+    if evidence_v2 and not (
+        rule_ids == expected_rule_ids
+        or all(rule_id in rule_ids for rule_id in (
+            "minimum_cases", "weighted_pass_percent", "critical_coverage", "critical_failures", "critical_flaky"
+        ))
+    ):
+        raise PublishError("decision report rules do not match the supported v2 policy contract")
     if all(rule["passed"] for rule in rules) != (report["decision"] == "pass"):
         raise PublishError("decision does not match its rule results")
     body = "\n".join(lines) + "\n"
     if len(body) > MAX_COMMENT_CHARS:
         raise PublishError("rendered decision exceeds GitHub's comment size limit")
     return body
+
+
+def _case_ids(values):
+    if not isinstance(values, list) or len(values) > 10000 or any(
+        not isinstance(value, str) or not _IDENTIFIER.fullmatch(value) for value in values
+    ):
+        raise PublishError("decision report contains invalid case IDs")
+    return values
+
+
+def _rule_numbers(rule, allow_none=False):
+    actual, required = rule.get("actual"), rule.get("required")
+    if not (actual is None and allow_none or type(actual) in (int, float)) or type(required) not in (int, float):
+        raise PublishError("decision report contains invalid rule thresholds")
+    if any(isinstance(value, float) and not math.isfinite(value) for value in (actual, required) if value is not None):
+        raise PublishError("decision report contains a non-finite rule value")
+    return actual, required
 
 
 def publish(token, repository, event_path, artifact_name="clearship-decision", workflow_name="Clearship Gate", api_url=None):
@@ -244,7 +318,41 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
         "schema_version", "decision", "candidate", "dataset", "evaluator", "total_cases",
         "passed_cases", "rules", "failed_case_ids", "policy_sha256", "evidence_sha256",
     }
-    if report.keys() != expected_fields:
+    evidence_v2 = report.get("evidence_schema_version") == 2
+    if evidence_v2:
+        expected_fields |= {
+            "evidence_schema_version", "flaky_case_ids", "metadata", "case_manifest_sha256", "case_ids",
+        }
+        optional_fields = {"baseline_diff", "baseline_candidate"}
+        if not expected_fields <= report.keys() or report.keys() - expected_fields - optional_fields:
+            raise PublishError("decision report fields do not match the supported v2 contract")
+        if "baseline_candidate" in report and (
+            not isinstance(report["baseline_candidate"], str)
+            or not _IDENTIFIER.fullmatch(report["baseline_candidate"])
+        ):
+            raise PublishError("decision report baseline candidate is invalid")
+        if "baseline_diff" in report:
+            diff = report["baseline_diff"]
+            diff_fields = {"newly_failing_case_ids", "newly_passing_case_ids", "added_case_ids", "removed_case_ids"}
+            if not isinstance(diff, dict) or diff.keys() != diff_fields:
+                raise PublishError("decision report baseline diff is invalid")
+            for value in diff.values():
+                _case_ids(value)
+        if not isinstance(report["metadata"], dict) or len(report["metadata"]) > 10000:
+            raise PublishError("decision report metadata is invalid")
+        if not isinstance(report["case_manifest_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", report["case_manifest_sha256"]):
+            raise PublishError("decision report contains an invalid case manifest digest")
+        case_ids = _case_ids(report["case_ids"])
+        flaky_ids = _case_ids(report["flaky_case_ids"])
+        failed_ids = _case_ids(report["failed_case_ids"])
+        if (
+            len(set(case_ids)) != len(case_ids)
+            or len(case_ids) != report["total_cases"]
+            or not set(failed_ids) <= set(case_ids)
+            or not set(flaky_ids) <= set(case_ids)
+        ):
+            raise PublishError("decision report case lists are inconsistent")
+    elif report.keys() != expected_fields:
         raise PublishError("decision report fields do not match the supported contract")
     if any(not isinstance(report.get(field), str) or not re.fullmatch(r"[0-9a-f]{64}", report[field])
            for field in ("policy_sha256", "evidence_sha256")):

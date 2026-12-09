@@ -34,6 +34,32 @@ def make_report(decision="pass", candidate=SHA):
     }
 
 
+def make_v2_report(decision="pass", candidate=SHA):
+    report = make_report(decision, candidate)
+    report["total_cases"] = 2
+    report["passed_cases"] = 2 if decision == "pass" else 1
+    report["failed_case_ids"] = [] if decision == "pass" else ["critical-case"]
+    report["rules"] = [
+        {"id": "minimum_cases", "passed": True, "actual": 2, "required": 2},
+        {"id": "weighted_pass_percent", "passed": decision == "pass", "actual": 100 if decision == "pass" else 50, "required": 95},
+        {"id": "critical_coverage", "passed": True, "case_ids": []},
+        {"id": "critical_failures", "passed": decision == "pass", "case_ids": [] if decision == "pass" else ["critical-case"]},
+        {"id": "critical_flaky", "passed": True, "case_ids": []},
+        {"id": "minimum_trials", "passed": True, "case_ids": [], "required": 2},
+        {"id": "severity:high", "passed": True, "actual": 100, "required": 95, "case_ids": []},
+        {"id": "slice:checkout", "passed": True, "actual": 100, "required": 90, "total_cases": 2, "min_cases": 2, "failed_case_ids": []},
+        {"id": "locked_case_manifest", "passed": True, "expected_sha256": "3" * 64, "actual_sha256": "3" * 64, "missing_case_ids": [], "unexpected_case_ids": []},
+    ]
+    report.update({
+        "evidence_schema_version": 2,
+        "flaky_case_ids": [],
+        "metadata": {"case-1": {"markdown": "<!-- arbitrary untrusted metadata -->"}},
+        "case_manifest_sha256": "3" * 64,
+        "case_ids": ["case-1", "case-2"],
+    })
+    return report
+
+
 def archive(report=None, extra=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as zipped:
@@ -158,6 +184,48 @@ class PublisherTests(unittest.TestCase):
                         publish("token", REPOSITORY, str(self.event_path))
                 self.assertFalse(any(call[0] in ("POST", "PATCH") for call in FakeGitHub.calls))
                 FakeGitHub.calls = []
+
+    def test_v2_report_publishes_validated_rules_and_ignores_metadata(self):
+        FakeGitHub.archive = archive(make_v2_report())
+        self.run_publish()
+        body = next(call[2]["body"] for call in FakeGitHub.calls if call[0] == "POST")
+        self.assertIn("`weighted_pass_percent`", body)
+        self.assertIn("`locked_case_manifest`", body)
+        self.assertNotIn("arbitrary untrusted metadata", body)
+
+    def test_v2_report_allows_legacy_rules_for_v1_policy_and_checks_baseline_shape(self):
+        report = make_report()
+        report.update({
+            "evidence_schema_version": 2,
+            "flaky_case_ids": [],
+            "metadata": {},
+            "case_manifest_sha256": "3" * 64,
+            "case_ids": ["case-1"],
+            "baseline_candidate": "b" * 40,
+            "baseline_diff": {
+                "newly_failing_case_ids": [], "newly_passing_case_ids": [],
+                "added_case_ids": ["case-1"], "removed_case_ids": [],
+            },
+        })
+        FakeGitHub.archive = archive(report)
+        self.run_publish()
+        report["baseline_diff"]["newly_failing_case_ids"] = ["<script>"]
+        FakeGitHub.archive = archive(report)
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+
+    def test_v2_report_rejects_unknown_rules_and_conclusion_mismatch(self):
+        report = make_v2_report()
+        report["rules"].append({"id": "custom:unsafe", "passed": True, "case_ids": []})
+        FakeGitHub.archive = archive(report)
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+        FakeGitHub.archive = archive(make_v2_report("block"))
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
 
     def test_missing_artifact_or_malformed_api_comment_fails_closed(self):
         FakeGitHub.archive = b"not a zip"

@@ -1,9 +1,13 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from clearship.cli import main
+from clearship.policy import Evidence, Policy, evaluate
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "merchant-onboarding"
 
@@ -69,3 +73,136 @@ class CheckTests(unittest.TestCase):
         path.write_text(json.dumps(evidence))
         status, report, _ = self.check(path, "mock-passing")
         self.assertEqual((status, report["decision"]), (2, "error"))
+
+    def test_v2_flaky_critical_and_failing_minority_slice_block(self):
+        policy = Policy.parse({
+            "schema_version": 2, "dataset": "v2", "min_cases": 4,
+            "min_pass_percent": 70, "critical_cases": ["c0"], "min_trials": 2,
+            "severity": {"critical": {"weight": 5, "min_pass_percent": 100}, "normal": {"weight": 1}},
+            "slices": {"minority": {"min_cases": 2, "min_pass_percent": 100}},
+        })
+        evidence = Evidence.parse({
+            "schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+            "cases": [
+                {"id": "c0", "trials": [True, False], "severity": "critical", "slices": ["minority"], "metadata": {"note": "ignored by rules"}},
+                {"id": "c1", "trials": [True, True], "severity": "normal", "slices": ["minority"]},
+                {"id": "c2", "trials": [True, True], "severity": "normal"},
+                {"id": "c3", "trials": [True, True], "severity": "normal"},
+            ],
+        })
+        report = evaluate(policy, evidence, "rev")
+        self.assertEqual(report["decision"], "block")
+        self.assertIn("c0", report["flaky_case_ids"])
+        rules = {rule["id"]: rule for rule in report["rules"]}
+        self.assertFalse(rules["critical_flaky"]["passed"])
+        self.assertFalse(rules["slice:minority"]["passed"])
+        self.assertEqual(report["metadata"]["c0"]["note"], "ignored by rules")
+
+    def test_v2_locked_case_set_catches_dropped_case(self):
+        policy_value = {"schema_version": 2, "dataset": "v2", "min_cases": 1,
+                        "min_pass_percent": 0, "critical_cases": [], "case_ids": ["a", "b"]}
+        policy = Policy.parse(policy_value)
+        evidence = Evidence.parse({"schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+                                   "cases": [{"id": "a", "trials": [True]}]})
+        report = evaluate(policy, evidence, "rev")
+        self.assertEqual(report["decision"], "block")
+        lock = next(rule for rule in report["rules"] if rule["id"] == "locked_case_manifest")
+        self.assertEqual(lock["missing_case_ids"], ["b"])
+
+    def test_v1_policy_accepts_v2_evidence_using_all_trial_outcome(self):
+        policy = Policy.parse({"schema_version": 1, "dataset": "v1", "min_cases": 1,
+                               "min_pass_percent": 100, "critical_cases": ["critical"]})
+        evidence = Evidence.parse({"schema_version": 2, "candidate": "rev", "dataset": "v1", "evaluator": "eval",
+                                   "cases": [{"id": "critical", "trials": [True, False]}]})
+        report = evaluate(policy, evidence, "rev")
+        self.assertEqual(report["decision"], "block")
+        self.assertEqual([rule["id"] for rule in report["rules"]], [
+            "minimum_cases", "minimum_pass_percent", "critical_coverage", "critical_failures",
+        ])
+
+    def test_inconsistent_evidence_manifest_digest_is_an_input_error_without_policy_lock(self):
+        policy = Policy.parse({"schema_version": 2, "dataset": "v2", "min_cases": 1,
+                               "min_pass_percent": 0, "critical_cases": []})
+        with self.assertRaisesRegex(ValueError, "evidence case manifest digest"):
+            evaluate(policy, Evidence.parse({
+                "schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+                "case_manifest_sha256": "0" * 64, "cases": [{"id": "a", "trials": [True]}],
+            }), "rev")
+
+    def test_v2_cli_subprocess_writes_markdown(self):
+        policy = self.directory / "v2.toml"
+        policy.write_text('schema_version = 2\ndataset = "v2"\nmin_cases = 1\nmin_pass_percent = 100\ncritical_cases = []\nmin_trials = 2\n')
+        evidence = self.directory / "v2.json"
+        evidence.write_text(json.dumps({"schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+                                        "cases": [{"id": "case-a", "trials": [True, False], "metadata": {"note": "inert"}}]}))
+        report, markdown = self.directory / "out.json", self.directory / "out.md"
+        env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
+        result = subprocess.run([sys.executable, "-m", "clearship", "check", "--policy", str(policy),
+                                 "--evidence", str(evidence), "--candidate", "rev", "--report", str(report),
+                                 "--markdown", str(markdown)], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("requires 2 trials", markdown.read_text())
+        evidence.write_text('{"schema_version":2,"candidate":"rev","dataset":"v2","evaluator":"eval","cases":[{"id":"case-a","trials":[true,true],"metadata":{"score":1e999}}]}')
+        result = subprocess.run([sys.executable, "-m", "clearship", "check", "--policy", str(policy),
+                                 "--evidence", str(evidence), "--candidate", "rev", "--report", str(report)],
+                                capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("JSON numbers must be finite", json.loads(report.read_text())["error"])
+
+    def test_failing_minority_slice_blocks_while_aggregate_passes(self):
+        policy = Policy.parse({
+            "schema_version": 2, "dataset": "v2", "min_cases": 3,
+            "min_pass_percent": 60, "critical_cases": [],
+            "slices": {"minority": {"min_cases": 1, "min_pass_percent": 100}},
+        })
+        evidence = Evidence.parse({
+            "schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+            "cases": [
+                {"id": "a", "trials": [False], "slices": ["minority"]},
+                {"id": "b", "trials": [True]}, {"id": "c", "trials": [True]},
+            ],
+        })
+        report = evaluate(policy, evidence, "rev")
+        rules = {rule["id"]: rule for rule in report["rules"]}
+        self.assertTrue(rules["weighted_pass_percent"]["passed"])
+        self.assertFalse(rules["slice:minority"]["passed"])
+
+    def test_policy_weight_changes_aggregate_decision(self):
+        evidence = Evidence.parse({
+            "schema_version": 2, "candidate": "rev", "dataset": "v2", "evaluator": "eval",
+            "cases": [
+                {"id": "expensive", "trials": [False], "severity": "high"},
+                {"id": "ordinary", "trials": [True], "severity": "low"},
+            ],
+        })
+        def with_weight(weight):
+            return Policy.parse({
+                "schema_version": 2, "dataset": "v2", "min_cases": 1,
+                "min_pass_percent": 40, "critical_cases": [],
+                "severity": {"high": {"weight": weight}, "low": {"weight": 1}},
+            })
+        self.assertEqual(evaluate(with_weight(1), evidence, "rev")["decision"], "pass")
+        self.assertEqual(evaluate(with_weight(3), evidence, "rev")["decision"], "block")
+
+    def test_baseline_diff_is_advisory_and_reports_both_transitions(self):
+        policy = self.directory / "policy.toml"
+        policy.write_text('schema_version = 2\ndataset = "v2"\nmin_cases = 2\nmin_pass_percent = 0\ncritical_cases = []\n')
+        evidence = self.directory / "evidence.json"
+        evidence.write_text(json.dumps({"schema_version": 2, "candidate": "new", "dataset": "v2", "evaluator": "eval",
+                                        "cases": [{"id": "a", "trials": [True]}, {"id": "b", "trials": [False]}]}))
+        baseline_path = self.directory / "baseline.json"
+        baseline_path.write_text(json.dumps({"schema_version": 1, "decision": "pass", "dataset": "v2",
+                                             "candidate": "old", "failed_case_ids": [], "case_ids": ["a", "b"]}))
+        report_path = self.directory / "baseline-report.json"
+        markdown = self.directory / "baseline-report.md"
+        args = ["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "new",
+                "--report", str(report_path), "--markdown", str(markdown)]
+        self.assertEqual(main(args), 0)
+        baseline_path.write_text(report_path.read_text())
+        evidence.write_text(json.dumps({"schema_version": 2, "candidate": "new", "dataset": "v2", "evaluator": "eval",
+                                        "cases": [{"id": "a", "trials": [False]}, {"id": "b", "trials": [True]}]}))
+        self.assertEqual(main(args + ["--baseline", str(baseline_path)]), 0)
+        report = json.loads(report_path.read_text())
+        self.assertEqual(report["baseline_diff"]["newly_failing_case_ids"], ["a"])
+        self.assertEqual(report["baseline_diff"]["newly_passing_case_ids"], ["b"])
+        self.assertEqual(report["decision"], "pass")

@@ -26,6 +26,13 @@ clearship check \
 During calibration, add `--report-only` and inspect the JSON decision and
 Markdown summary. Remove it before making the job a required check.
 
+For schema v2, use a v2 policy and evidence together. Configure the expected
+case set, severity weights and slice thresholds in the protected policy. The
+evaluator must assign severity and slice labels from trusted inputs. Optional
+`--baseline last-approved-report.json` adds an advisory case-level diff to the
+report; it does not alter the policy decision. Keep the baseline report from a
+prior schema v2 run on the same dataset.
+
 ## GitHub Actions
 
 The `pyaichatbot/clearship` Action is the gate. Add it after the step that

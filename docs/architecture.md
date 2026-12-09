@@ -85,6 +85,16 @@ Rules that need history, the baseline diff and the policy-change guard, take
 the last approved report as an explicit input. The domain stays pure and the
 CLI or CI adapter decides where that report comes from.
 
+The v0.3 domain accepts schema v1 unchanged and adds schema v2 values for
+trials, severity tiers, slices, and case-set locks. Policy owns severity
+weights and thresholds. Evidence labels must be assigned by a trusted
+evaluator or protected producer; parsing evidence does not establish
+authenticity. Case IDs are sorted and serialized as compact JSON before
+SHA-256 hashing. The optional baseline report is loaded at the CLI boundary;
+the comparison itself uses only case IDs and prior/current failed-case lists.
+Metadata and metrics are preserved/accepted at the boundary but never drive
+policy rules in v0.3.
+
 ## Identity and trust boundaries
 
 - **Source identity** includes provider and repository, change number, source
