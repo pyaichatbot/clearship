@@ -19,6 +19,12 @@ inputs:
       or the pushed commit SHA outside pull requests.
     required: false
     default: ''
+  baseline:
+    description: >-
+      Optional path to the last approved schema v2 JSON report. Adds an
+      advisory case-level diff to the report; it never changes the decision.
+    required: false
+    default: ''
   report-only:
     description: Report a block without failing the job. Use during calibration.
     required: false
@@ -57,6 +63,7 @@ runs:
         CLEARSHIP_EVIDENCE: ${{ inputs.evidence }}
         CLEARSHIP_CANDIDATE: ${{ inputs.candidate || github.event.pull_request.head.sha || github.sha }}
         CLEARSHIP_REPORT_ONLY: ${{ inputs.report-only }}
+        CLEARSHIP_BASELINE: ${{ inputs.baseline }}
         CLEARSHIP_PYTHON: ${{ inputs.python }}
       run: |
         set -u
@@ -75,6 +82,9 @@ runs:
               --candidate "$CLEARSHIP_CANDIDATE" --report "$report" --markdown "$markdown")
         if [ "$CLEARSHIP_REPORT_ONLY" = "true" ]; then
           args+=(--report-only)
+        fi
+        if [ -n "$CLEARSHIP_BASELINE" ]; then
+          args+=(--baseline "$CLEARSHIP_BASELINE")
         fi
         # -P keeps the workspace (which may hold candidate files) off sys.path.
         status=0

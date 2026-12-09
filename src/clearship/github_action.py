@@ -172,7 +172,7 @@ def _render_report(report):
         raise PublishError("decision report case counts are invalid")
     if not isinstance(rules, list) or len(rules) > 100 or not isinstance(failed, list) or len(failed) > 10000:
         raise PublishError("decision report contains invalid rule or failure lists")
-    evidence_v2 = report.get("evidence_schema_version") == 2
+    evidence_v2 = report.get("schema_version") == 2
     failed = _case_ids(failed)
     if total - passed != len(failed):
         raise PublishError("decision report counts do not match its failed case IDs")
@@ -236,6 +236,13 @@ def _render_report(report):
         lines.append(f"- **{result}** `{rule_id}`" + (f" ({detail})" if detail else ""))
     if failed:
         lines.extend(["", "Failed cases: " + ", ".join(f"`{value}`" for value in failed)])
+    diff = report.get("baseline_diff") if evidence_v2 else None
+    if diff is not None:
+        # Advisory only; IDs pass the same identifier check as every other case list.
+        lines.extend(["", "Baseline diff (advisory):"])
+        for label, field in (("Newly failing", "newly_failing_case_ids"), ("Newly passing", "newly_passing_case_ids")):
+            ids = _case_ids(diff.get(field) if isinstance(diff, dict) else None)
+            lines.append(f"- {label}: " + (", ".join(f"`{value}`" for value in ids) or "none"))
     rule_ids = [rule.get("id") if isinstance(rule, dict) else None for rule in rules]
     if len(set(rule_ids)) != len(rule_ids):
         raise PublishError("decision report contains duplicate rules")
@@ -312,13 +319,15 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
         raise PublishError("upstream decision artifact is invalid") from error
     if not isinstance(report, dict) or report.get("decision") not in ("pass", "block"):
         raise PublishError("decision report must contain a pass or block decision")
-    if type(report.get("schema_version")) is not int or report["schema_version"] != 1:
+    if type(report.get("schema_version")) is not int or report["schema_version"] not in (1, 2):
         raise PublishError("decision report uses an unsupported schema version")
     expected_fields = {
         "schema_version", "decision", "candidate", "dataset", "evaluator", "total_cases",
         "passed_cases", "rules", "failed_case_ids", "policy_sha256", "evidence_sha256",
     }
-    evidence_v2 = report.get("evidence_schema_version") == 2
+    evidence_v2 = report["schema_version"] == 2
+    if evidence_v2 and report.get("evidence_schema_version") != 2:
+        raise PublishError("schema v2 decision report requires schema v2 evidence")
     if evidence_v2:
         expected_fields |= {
             "evidence_schema_version", "flaky_case_ids", "metadata", "case_manifest_sha256", "case_ids",

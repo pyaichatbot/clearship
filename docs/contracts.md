@@ -1,7 +1,7 @@
-# v0.1 input and output contracts
+# Input and output contracts
 
-All inputs use `schema_version = 1` in TOML or `"schema_version": 1` in JSON.
-Schema version 1 here describes the current format, which may change during v0.x.
+Inputs use `schema_version` 1 or 2 in TOML and JSON; see [Schema v2](#schema-v2-v03).
+These versions describe the current formats, which may change during v0.x.
 Unknown fields and duplicate JSON keys are input errors.
 
 ## Policy
@@ -121,7 +121,8 @@ SHA-256 digest computed over the sorted case ID array.
 - `severity` names a tier configured in policy. The policy owns each tier's
   positive integer `weight` and optional `min_pass_percent`. The weighted
   overall pass rate and configured tier thresholds are exact count-based
-  comparisons. If tiers are configured, every case must name a configured
+  comparisons. A tier with a threshold but no cases is skipped; lock the case
+  set with `case_ids` when a tier must be present. If tiers are configured, every case must name a configured
   severity. Severity labels must come from a trusted evaluator or protected
   evidence producer; evidence is not self-authenticating.
 - `slices` lists zero or more policy-configured slice names. Each slice has a
@@ -130,14 +131,51 @@ SHA-256 digest computed over the sorted case ID array.
 - Case manifest digests use SHA-256 over the UTF-8 JSON encoding of sorted,
   normalized case IDs, with compact separators. The evaluator checks the
   observed IDs against policy `case_ids`, policy digest, and optional evidence
-  digest. A policy lock mismatch blocks as a rule; an evidence digest that
+  digest. Every `critical_cases` entry must be in `case_ids`, or the policy
+  is invalid. A policy lock mismatch blocks as a rule; an evidence digest that
   contradicts its own observed IDs is invalid input. Unexpected or missing
   cases block. A digest identifies membership; CI still authenticates the
   producer.
 - `metadata` is an optional JSON object preserved under the report's metadata
-  map and never read by rules.
+  map and never read by rules. Deeply nested JSON is an input error (exit 2).
 - `--baseline` accepts a previous passing v2 report for the same dataset. It
   reports newly failing and newly passing IDs for case IDs present in both
   reports. Added and removed case IDs are listed separately. The diff is
-  advisory and does not change the policy decision. This case-level diff is
-  included in v0.3. Policy-change comparisons remain v0.4 work.
+  advisory and does not change the policy decision. It requires v2 evidence.
+  This case-level diff is included in v0.3. Policy-change comparisons remain
+  v0.4 work.
+
+### Schema v2 report
+
+Any v2 input produces a report with `"schema_version": 2`; v1 policy with v1
+evidence still produces the unchanged schema v1 report. A v2 report adds:
+
+| Field | Meaning |
+| --- | --- |
+| `evidence_schema_version` | Always `2`. |
+| `case_ids` | Sorted IDs of every evaluated case. |
+| `case_manifest_sha256` | Digest of `case_ids`, computed as above. |
+| `flaky_case_ids` | Cases with mixed trial results. |
+| `metadata` | Per-case metadata, copied verbatim and never evaluated. |
+| `baseline_diff`, `baseline_candidate` | Present only with `--baseline`: `newly_failing_case_ids`, `newly_passing_case_ids`, `added_case_ids`, `removed_case_ids`. |
+
+A v2 policy reports these rules, in order: `minimum_cases`, `minimum_trials`
+(when `min_trials` > 1), `weighted_pass_percent`, `severity:<tier>` (tiers with
+a threshold and at least one case), `critical_coverage`, `critical_failures`,
+`critical_flaky`, `locked_case_manifest` (when locked), and `slice:<name>`. A v1
+policy keeps its four v1 rules. Error reports keep `"schema_version": 1`.
+
+### Planned (v0.4+)
+
+Not implemented; recorded so adapters can prepare. Each will be an optional
+addition and will be rejected as an unknown field until it ships.
+
+- `held_out` (v0.4): a separate suite, dataset, threshold, and protected
+  producer, with a dev versus held-out gap warning.
+- `stage` (`offline` or `shadow`) and `source` (`production-snapshot`,
+  `synthetic`, or `shadow`) on evidence (v0.6), so policy can require a stage
+  before promotion and a minimum production-snapshot share.
+- `metrics` per case, such as latency and cost, with policy `budgets` such as
+  `p95_latency_ms` and `cost_per_case_usd` (v0.6).
+- `critical_trials`: a lower pass count for critical cases than every trial.
+  v0.3 requires critical cases to pass every trial.

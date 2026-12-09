@@ -191,7 +191,7 @@ class CheckTests(unittest.TestCase):
         evidence.write_text(json.dumps({"schema_version": 2, "candidate": "new", "dataset": "v2", "evaluator": "eval",
                                         "cases": [{"id": "a", "trials": [True]}, {"id": "b", "trials": [False]}]}))
         baseline_path = self.directory / "baseline.json"
-        baseline_path.write_text(json.dumps({"schema_version": 1, "decision": "pass", "dataset": "v2",
+        baseline_path.write_text(json.dumps({"schema_version": 2, "decision": "pass", "dataset": "v2",
                                              "candidate": "old", "failed_case_ids": [], "case_ids": ["a", "b"]}))
         report_path = self.directory / "baseline-report.json"
         markdown = self.directory / "baseline-report.md"
@@ -206,3 +206,74 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(report["baseline_diff"]["newly_failing_case_ids"], ["a"])
         self.assertEqual(report["baseline_diff"]["newly_passing_case_ids"], ["b"])
         self.assertEqual(report["decision"], "pass")
+
+    def test_report_schema_version_follows_inputs(self):
+        _, v1_report, _ = self.check(EXAMPLE / "passing.json", "mock-passing")
+        self.assertEqual(v1_report["schema_version"], 1)
+        self.assertNotIn("evidence_schema_version", v1_report)
+        policy = Policy.parse({"schema_version": 1, "dataset": "d", "min_cases": 1,
+                               "min_pass_percent": 0, "critical_cases": []})
+        evidence = Evidence.parse({"schema_version": 2, "candidate": "rev", "dataset": "d", "evaluator": "e",
+                                   "cases": [{"id": "a", "trials": [True]}]})
+        self.assertEqual(evaluate(policy, evidence, "rev")["schema_version"], 2)
+
+    def test_v1_malformed_evidence_keeps_v1_error_messages(self):
+        path = self.directory / "evidence.json"
+        for content in ('{"schema_version": 1}', "[]"):
+            with self.subTest(content=content):
+                path.write_text(content)
+                status, report, _ = self.check(path, "mock-passing")
+                self.assertEqual(status, 2)
+                self.assertEqual(report["error"], "evidence must contain exactly: candidate, cases, dataset, evaluator, schema_version")
+
+    def test_deeply_nested_json_is_an_input_error(self):
+        path = self.directory / "deep.json"
+        path.write_text('{"schema_version": 2, "cases": [' + "[" * 100000 + "]" * 100000 + "]}")
+        status, report, _ = self.check(path, "mock-passing")
+        self.assertEqual((status, report["decision"]), (2, "error"))
+        self.assertIn("nested too deeply", report["error"])
+
+    def test_v2_policy_requires_v2_evidence(self):
+        policy = Policy.parse({"schema_version": 2, "dataset": "merchant-onboarding-v1", "min_cases": 1,
+                               "min_pass_percent": 0, "critical_cases": []})
+        evidence = Evidence.parse(json.loads((EXAMPLE / "passing.json").read_text()))
+        with self.assertRaisesRegex(ValueError, "schema v2 policy requires schema v2 evidence"):
+            evaluate(policy, evidence, "mock-passing")
+
+    def test_severity_tier_threshold_blocks_and_empty_tier_is_skipped(self):
+        policy = Policy.parse({
+            "schema_version": 2, "dataset": "d", "min_cases": 2, "min_pass_percent": 0, "critical_cases": [],
+            "severity": {"high": {"weight": 3, "min_pass_percent": 100}, "low": {"weight": 1},
+                         "unused": {"weight": 1, "min_pass_percent": 100}},
+        })
+        evidence = Evidence.parse({"schema_version": 2, "candidate": "rev", "dataset": "d", "evaluator": "e", "cases": [
+            {"id": "a", "trials": [True], "severity": "high"},
+            {"id": "b", "trials": [False], "severity": "high"},
+            {"id": "c", "trials": [True], "severity": "low"},
+        ]})
+        report = evaluate(policy, evidence, "rev")
+        rules = {rule["id"]: rule for rule in report["rules"]}
+        self.assertEqual(report["decision"], "block")
+        self.assertFalse(rules["severity:high"]["passed"])
+        self.assertEqual(rules["severity:high"]["case_ids"], ["b"])
+        self.assertNotIn("severity:unused", rules)
+        self.assertEqual(rules["weighted_pass_percent"]["actual"], round(400 / 7, 4))
+
+    def test_unconfigured_severity_is_an_input_error(self):
+        policy = Policy.parse({"schema_version": 2, "dataset": "d", "min_cases": 1, "min_pass_percent": 0,
+                               "critical_cases": [], "severity": {"high": {"weight": 2}}})
+        evidence = Evidence.parse({"schema_version": 2, "candidate": "rev", "dataset": "d", "evaluator": "e",
+                                   "cases": [{"id": "a", "trials": [True], "severity": "other"}]})
+        with self.assertRaisesRegex(ValueError, "unconfigured severity"):
+            evaluate(policy, evidence, "rev")
+
+    def test_critical_case_outside_locked_case_set_is_an_input_error(self):
+        with self.assertRaisesRegex(ValueError, "not in policy.case_ids: c"):
+            Policy.parse({"schema_version": 2, "dataset": "d", "min_cases": 1, "min_pass_percent": 0,
+                          "critical_cases": ["c"], "case_ids": ["a", "b"]})
+
+    def test_baseline_with_v1_evidence_is_a_clear_input_error(self):
+        baseline = self.directory / "baseline.json"
+        baseline.write_text("{}")
+        status, report, _ = self.check(EXAMPLE / "passing.json", "mock-passing", "--baseline", str(baseline))
+        self.assertEqual((status, report["error"]), (2, "--baseline requires schema v2 evidence"))

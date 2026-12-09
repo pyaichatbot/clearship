@@ -31,7 +31,8 @@ case set, severity weights and slice thresholds in the protected policy. The
 evaluator must assign severity and slice labels from trusted inputs. Optional
 `--baseline last-approved-report.json` adds an advisory case-level diff to the
 report; it does not alter the policy decision. Keep the baseline report from a
-prior schema v2 run on the same dataset.
+prior schema v2 run on the same dataset. In the Action, set the `baseline`
+input; the PR comment then lists newly failing and newly passing cases.
 
 ## GitHub Actions
 
@@ -50,6 +51,7 @@ produces evidence:
 | `policy` | required | Acceptance policy, read from a protected revision. |
 | `evidence` | required | Evidence JSON from your evaluator. |
 | `candidate` | PR head SHA, else `github.sha` | Revision the evidence must name. |
+| `baseline` | empty | Last approved schema v2 report; adds an advisory diff, never changes the decision. |
 | `report-only` | `false` | Report a block without failing the job. |
 | `upload` | `true` | Upload the JSON decision for the publisher. |
 | `artifact-name` | `clearship-decision-<run attempt>` | Artifact name for the decision. |

@@ -106,6 +106,8 @@ def main(argv=None):
         )
         report = evaluate(policy, evidence, args.candidate)
         if args.baseline is not None:
+            if evidence.schema_version != 2:
+                raise InputError("--baseline requires schema v2 evidence")
             baseline = json.loads(
                 args.baseline.read_bytes(),
                 object_pairs_hook=_unique_object,
@@ -115,7 +117,7 @@ def main(argv=None):
             if (
                 not isinstance(baseline, dict)
                 or type(baseline.get("schema_version")) is not int
-                or baseline.get("schema_version") != 1
+                or baseline.get("schema_version") != 2
                 or baseline.get("evidence_schema_version") != 2
                 or baseline.get("decision") != "pass"
                 or baseline.get("dataset") != report["dataset"]
@@ -150,6 +152,10 @@ def main(argv=None):
             report["baseline_candidate"] = baseline.get("candidate")
         report["policy_sha256"] = hashlib.sha256(policy_bytes).hexdigest()
         report["evidence_sha256"] = hashlib.sha256(evidence_bytes).hexdigest()
+    except RecursionError:
+        message = "input JSON is nested too deeply"
+        print(f"clearship: {message}", file=sys.stderr)
+        report = {"schema_version": 1, "decision": "error", "error": message}
     except (OSError, ValueError) as error:
         print(f"clearship: {error}", file=sys.stderr)
         report = {"schema_version": 1, "decision": "error", "error": str(error)}

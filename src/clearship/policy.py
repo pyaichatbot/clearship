@@ -64,9 +64,10 @@ class Policy:
         extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices"}
         if version == 1:
             _fields(value, base, "policy")
-        else:
-            if value.keys() - base - extras or base - value.keys():
-                raise InputError(f"policy must contain required v2 fields and only known fields: {', '.join(sorted(value.keys()))}")
+        elif value.keys() - base - extras or base - value.keys():
+            raise InputError(
+                f"policy must contain {', '.join(sorted(base))} and may contain {', '.join(sorted(extras))}"
+            )
         dataset = _identifier(value["dataset"], "policy.dataset")
         minimum = value["min_cases"]
         percentage = value["min_pass_percent"]
@@ -93,6 +94,9 @@ class Policy:
             locked_ids = frozenset(_identifier(case, "policy.case_ids") for case in case_ids)
             if len(locked_ids) != len(case_ids):
                 raise InputError("policy.case_ids contains duplicate IDs")
+            outside = sorted(critical_ids - locked_ids)
+            if outside:
+                raise InputError(f"policy.critical_cases are not in policy.case_ids: {', '.join(outside)}")
         manifest = value.get("case_manifest_sha256")
         if manifest is not None and (not isinstance(manifest, str) or not _SHA256.fullmatch(manifest)):
             raise InputError("policy.case_manifest_sha256 must be a lowercase SHA-256 digest")
@@ -153,14 +157,16 @@ class Evidence:
 
     @classmethod
     def parse(cls, value):
-        if not isinstance(value, dict):
-            raise InputError("evidence must be an object")
-        version = value.get("schema_version")
-        _version(version, "evidence")
         base = {"schema_version", "candidate", "dataset", "evaluator", "cases"}
-        permitted = base if version == 1 else base | {"case_manifest_sha256"}
-        if value.keys() - permitted or base - value.keys():
-            raise InputError(f"evidence must contain required fields and only known fields: {', '.join(sorted(value.keys()))}")
+        version = value.get("schema_version") if isinstance(value, dict) else None
+        if version == 2:
+            if value.keys() - base - {"case_manifest_sha256"} or base - value.keys():
+                raise InputError(
+                    f"evidence must contain {', '.join(sorted(base))} and may contain case_manifest_sha256"
+                )
+        else:
+            _fields(value, base, "evidence")
+            _version(version, "evidence")
         candidate = _identifier(value["candidate"], "evidence.candidate")
         dataset = _identifier(value["dataset"], "evidence.dataset")
         evaluator = _identifier(value["evaluator"], "evidence.evaluator")
@@ -250,10 +256,12 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str) -> dic
             if threshold is None:
                 continue
             ids = [case_id for case_id, case in evidence.cases.items() if case.severity == tier]
+            if not ids:
+                continue  # a tier with no cases has nothing to measure; coverage belongs to case_ids
             numerator = sum(weights[case_id] for case_id in ids if evidence.cases[case_id].passed)
             denominator = sum(weights[case_id] for case_id in ids)
             tier_percent = Fraction(numerator * 100, denominator) if denominator else Fraction(0)
-            rules.append({"id": f"severity:{tier}", "passed": bool(ids) and tier_percent >= threshold, "actual": round(float(tier_percent), 4) if ids else None, "required": threshold, "case_ids": sorted(case_id for case_id in ids if not evidence.cases[case_id].passed)})
+            rules.append({"id": f"severity:{tier}", "passed": tier_percent >= threshold, "actual": round(float(tier_percent), 4), "required": threshold, "case_ids": sorted(case_id for case_id in ids if not evidence.cases[case_id].passed)})
         rules.extend([{"id": "critical_coverage", "passed": not missing, "case_ids": missing}, {"id": "critical_failures", "passed": not failed, "case_ids": failed}])
         flaky = sorted(case_id for case_id, case in evidence.cases.items() if len(set(case.trials)) > 1)
         rules.append({"id": "critical_flaky", "passed": not any(case_id in policy.critical_cases for case_id in flaky), "case_ids": sorted(set(flaky) & policy.critical_cases)})
@@ -269,7 +277,7 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str) -> dic
             rules.append({"id": f"slice:{slice_name}", "passed": len(ids) >= config["min_cases"] and bool(ids) and slice_pct >= config["min_pass_percent"], "actual": round(float(slice_pct), 4) if ids else None, "required": config["min_pass_percent"], "total_cases": len(ids), "min_cases": config["min_cases"], "failed_case_ids": sorted(case_id for case_id in ids if not evidence.cases[case_id].passed)})
 
     result = {
-        "schema_version": 1, "decision": "pass" if all(rule["passed"] for rule in rules) else "block",
+        "schema_version": 2 if 2 in (policy.schema_version, evidence.schema_version) else 1, "decision": "pass" if all(rule["passed"] for rule in rules) else "block",
         "candidate": evidence.candidate, "dataset": evidence.dataset, "evaluator": evidence.evaluator,
         "total_cases": total, "passed_cases": passed, "rules": rules,
         "failed_case_ids": sorted(case_id for case_id, case in evidence.cases.items() if not case.passed),

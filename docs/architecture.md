@@ -92,8 +92,7 @@ evaluator or protected producer; parsing evidence does not establish
 authenticity. Case IDs are sorted and serialized as compact JSON before
 SHA-256 hashing. The optional baseline report is loaded at the CLI boundary;
 the comparison itself uses only case IDs and prior/current failed-case lists.
-Metadata and metrics are preserved/accepted at the boundary but never drive
-policy rules in v0.3.
+Metadata is preserved at the boundary but never drives policy rules in v0.3.
 
 ## Identity and trust boundaries
 

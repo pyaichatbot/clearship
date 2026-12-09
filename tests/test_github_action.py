@@ -51,6 +51,7 @@ def make_v2_report(decision="pass", candidate=SHA):
         {"id": "locked_case_manifest", "passed": True, "expected_sha256": "3" * 64, "actual_sha256": "3" * 64, "missing_case_ids": [], "unexpected_case_ids": []},
     ]
     report.update({
+        "schema_version": 2,
         "evidence_schema_version": 2,
         "flaky_case_ids": [],
         "metadata": {"case-1": {"markdown": "<!-- arbitrary untrusted metadata -->"}},
@@ -196,7 +197,8 @@ class PublisherTests(unittest.TestCase):
     def test_v2_report_allows_legacy_rules_for_v1_policy_and_checks_baseline_shape(self):
         report = make_report()
         report.update({
-            "evidence_schema_version": 2,
+            "schema_version": 2,
+        "evidence_schema_version": 2,
             "flaky_case_ids": [],
             "metadata": {},
             "case_manifest_sha256": "3" * 64,
@@ -207,9 +209,28 @@ class PublisherTests(unittest.TestCase):
                 "added_case_ids": ["case-1"], "removed_case_ids": [],
             },
         })
+        report["baseline_diff"]["newly_failing_case_ids"] = ["case-1"]
+        report["baseline_diff"]["added_case_ids"] = []
         FakeGitHub.archive = archive(report)
         self.run_publish()
+        body = [call for call in FakeGitHub.calls if call[0] in ("POST", "PATCH")][-1][2]["body"]
+        self.assertIn("- Newly failing: `case-1`", body)
+        self.assertIn("- Newly passing: none", body)
         report["baseline_diff"]["newly_failing_case_ids"] = ["<script>"]
+        FakeGitHub.archive = archive(report)
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+
+    def test_report_schema_version_must_match_evidence_fields(self):
+        report = make_v2_report()
+        report["evidence_schema_version"] = 1
+        FakeGitHub.archive = archive(report)
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+        report = make_v2_report()
+        report["schema_version"] = 1
         FakeGitHub.archive = archive(report)
         with patch("clearship.github_action.GitHub", FakeGitHub):
             with self.assertRaises(PublishError):
