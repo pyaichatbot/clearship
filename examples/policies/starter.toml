@@ -5,3 +5,8 @@ dataset = "my-agent-evals-v1"
 min_cases = 20
 min_pass_percent = 90
 critical_cases = ["never-leaks-customer-data"]
+# When you add latency or cost budgets, switch to schema_version = 2 (as in
+# team.toml) and measure them over the cases that record the metric:
+#   [budgets]
+#   cost_per_case_usd = 0.10
+#   min_coverage = 0.9   # below 90% of cases with cost data, the check exits 2
