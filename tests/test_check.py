@@ -357,13 +357,38 @@ class V04Tests(unittest.TestCase):
             (("weight = 5", "weight = 6"), "severity:critical"),
             (('case_ids = ["critical-document", "majority-case", "minority-case"]\n', ""), "case_ids"),
             (("min_cases = 1\nmin_pass_percent = 100", "min_cases = 1\nmin_pass_percent = 90"), "slices:minority"),
-            (("dataset = \"merchant-onboarding-v2\"", "dataset = \"merchant-onboarding-v3\""), "dataset"),
         ):
             policy = self.base_policy.replace(*change)
             self.assertNotEqual(policy, self.base_policy)
             from clearship.policy import Policy, loosenings
             import tomllib
             self.assertIn(expected, loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(policy))))
+
+    def test_dataset_rename_needs_approval_only_without_the_same_case_lock(self):
+        from clearship.policy import Policy, loosenings
+        import tomllib
+        rename = ('dataset = "merchant-onboarding-v2"', 'dataset = "merchant-onboarding-v3"')
+        unlocked = self.base_policy.replace('case_ids = ["critical-document", "majority-case", "minority-case"]\n', "")
+        digest_only = unlocked.replace("min_trials = 2", 'min_trials = 2\ncase_manifest_sha256 = "' + "a" * 64 + '"')
+        for base, expected in ((self.base_policy, []), (digest_only, []), (unlocked, ["dataset"])):
+            found = loosenings(Policy.parse(tomllib.loads(base)), Policy.parse(tomllib.loads(base.replace(*rename))))
+            self.assertEqual(found, expected)
+        renamed_and_relocked = self.base_policy.replace(*rename).replace('"minority-case"]', '"minority-case", "new-case"]')
+        found = loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(renamed_and_relocked)))
+        self.assertEqual(found, ["dataset", "case_ids"])
+        lighter = loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(self.base_policy.replace("weight = 5", "weight = 4"))))
+        self.assertEqual(lighter, ["severity:critical"])
+
+    def test_approval_covers_exact_bytes_and_a_tightening_needs_none(self):
+        loosened = self.base_policy.replace("min_pass_percent = 80", "min_pass_percent = 70")
+        approved = self.write("approved.toml", loosened)  # P1, approved earlier, is now the protected copy
+        tighter = loosened.replace("min_pass_percent = 70", "min_pass_percent = 75")
+        status, report = self.run_check(tighter, "--approved-policy", str(approved))
+        self.assertEqual((status, report["rules"][-1]["passed"]), (0, True))
+        # P1's approval does not carry to a different file compared against the original P0
+        original = self.write("original.toml", self.base_policy)
+        status, _ = self.run_check(tighter, "--approved-policy", str(original), "--policy-approval", str(self.approval(loosened)))
+        self.assertEqual(status, 1)
 
     def test_malformed_or_orphan_approval_is_an_input_error(self):
         approved = self.write("approved.toml", self.base_policy)
