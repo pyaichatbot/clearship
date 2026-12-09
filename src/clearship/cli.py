@@ -1,6 +1,8 @@
 """Command-line entry point shared by local runs and CI."""
 
 import argparse
+import csv
+import io
 import hashlib
 import json
 import math
@@ -8,6 +10,8 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+
+from fractions import Fraction
 
 from clearship import __version__, adapters
 from clearship.policy import Evidence, InputError, Policy, evaluate, loosenings
@@ -81,15 +85,79 @@ def _load_json(data):
     )
 
 
+def _doctor(args):
+    """Print one ok/fail line per check; exit 2 when any check fails."""
+    import clearship
+
+    problems = 0
+
+    def line(ok, message):
+        nonlocal problems
+        problems += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {message}")
+
+    line(sys.version_info >= (3, 11), f"Python {sys.version.split()[0]} (3.11 or later required)")
+    line(True, f"clearship {__version__} from {Path(clearship.__file__).parent}")
+    policy = evidence = None
+    if args.policy is not None:
+        try:
+            policy = Policy.parse(tomllib.loads(args.policy.read_bytes().decode("utf-8")))
+            line(True, f"policy {args.policy}: schema v{policy.schema_version}, dataset {policy.dataset}")
+        except (OSError, ValueError) as error:
+            line(False, f"policy {args.policy}: {error}")
+    if args.evidence is not None:
+        try:
+            evidence = Evidence.parse(_load_json(args.evidence.read_bytes()))
+            line(True, f"evidence {args.evidence}: schema v{evidence.schema_version}, {len(evidence.cases)} cases, candidate {evidence.candidate}")
+        except (OSError, ValueError, RecursionError) as error:
+            line(False, f"evidence {args.evidence}: {error}")
+    if policy is not None and evidence is not None:
+        candidate = args.candidate or evidence.candidate
+        if args.candidate is None:
+            print("note no --candidate given; using the evidence candidate, which CI must not do")
+        try:
+            decision = evaluate(policy, evidence, candidate)["decision"]
+            line(True, f"policy and evidence are compatible; the check would return {decision}")
+        except ValueError as error:
+            line(False, f"policy and evidence: {error}")
+    return 2 if problems else 0
+
+
 def _adapt(args):
     try:
-        data = _load_json(args.input.read_bytes())
-        if args.tool == "promptfoo":
+        row_options = ("id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field")
+        if args.tool != "rows" and any(getattr(args, name) is not None for name in row_options):
+            raise InputError("--id-field and the other row options apply only to rows")
+        if args.tool == "rows":
+            if args.id_field is None:
+                raise InputError("rows needs --id-field")
+            raw = args.input.read_bytes()
+            suffix = args.input.suffix.lower()
+            if suffix == ".csv":
+                records = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+            elif suffix == ".jsonl":
+                records = [_load_json(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+            else:
+                records = _load_json(raw)
+            min_score = None
+            if args.min_score is not None:
+                try:
+                    min_score = Fraction(args.min_score)
+                except (ValueError, ZeroDivisionError):
+                    raise InputError("--min-score must be a decimal number") from None
+            evidence = adapters.rows(
+                records, args.candidate, args.dataset, args.evaluator, args.id_field, args.pass_field,
+                args.score_field, min_score, args.severity_field, args.slices_field, text=suffix == ".csv",
+            )
+        elif args.tool == "promptfoo":
+            data = _load_json(args.input.read_bytes())
             if args.scorer is not None:
                 raise InputError("--scorer applies only to inspect")
             evidence = adapters.promptfoo(data, args.candidate, args.dataset, args.evaluator)
         else:
-            evidence = adapters.inspect(data, args.candidate, args.dataset, args.evaluator, args.scorer)
+            evidence = adapters.inspect(
+                _load_json(args.input.read_bytes()), args.candidate, args.dataset, args.evaluator, args.scorer
+            )
         encoded = json.dumps(evidence, indent=2) + "\n"
         if args.output is None:
             sys.stdout.write(encoded)
@@ -120,16 +188,29 @@ def main(argv=None):
     check.add_argument("--policy-approval", type=Path, help="JSON approval naming approved_by and the policy_sha256 it accepts")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
     adapt = subcommands.add_parser("adapt", help="convert eval-tool output into schema v2 evidence")
-    adapt.add_argument("tool", choices=["promptfoo", "inspect"])
-    adapt.add_argument("--input", type=Path, required=True, help="promptfoo results.json or Inspect JSON log")
+    adapt.add_argument("tool", choices=["promptfoo", "inspect", "rows"])
+    adapt.add_argument("--input", type=Path, required=True,
+                       help="promptfoo results.json, Inspect JSON log, or rows as .json array, .jsonl or .csv")
     adapt.add_argument("--candidate", required=True, help="evaluated revision")
     adapt.add_argument("--dataset", required=True, help="dataset identifier, matching the policy")
     adapt.add_argument("--evaluator", required=True, help="evaluator identifier and version")
     adapt.add_argument("--scorer", help="Inspect scorer name when a sample has several")
     adapt.add_argument("--output", type=Path, help="write evidence JSON, defaults to stdout")
+    adapt.add_argument("--id-field", help="rows: field holding the stable case ID (dots for nesting)")
+    adapt.add_argument("--pass-field", help="rows: boolean pass field")
+    adapt.add_argument("--score-field", help="rows: numeric score field, used with --min-score")
+    adapt.add_argument("--min-score", help="rows: a score at or above this passes")
+    adapt.add_argument("--severity-field", help="rows: optional severity field")
+    adapt.add_argument("--slices-field", help="rows: optional slices field (list, or ';'-separated in CSV)")
+    doctor = subcommands.add_parser("doctor", help="check the installation and, optionally, your inputs")
+    doctor.add_argument("--policy", type=Path)
+    doctor.add_argument("--evidence", type=Path)
+    doctor.add_argument("--candidate")
     args = parser.parse_args(argv)
     if args.command == "adapt":
         return _adapt(args)
+    if args.command == "doctor":
+        return _doctor(args)
     try:
         inputs = {args.policy.resolve(), args.evidence.resolve()}
         for extra in (args.baseline, args.held_out, args.approved_policy, args.policy_approval):

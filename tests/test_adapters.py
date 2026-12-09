@@ -91,3 +91,63 @@ class AdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RowsAndDoctorTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.directory = Path(work.name)
+
+    def adapt(self, name, text, *options):
+        source = self.directory / name
+        source.write_text(text)
+        output = self.directory / "evidence.json"
+        import contextlib
+        import io
+        with contextlib.redirect_stderr(io.StringIO()):
+            status = main(["adapt", "rows", "--input", str(source), "--candidate", "e612345", "--dataset", "ds-v2",
+                           "--evaluator", "tool-v1", "--output", str(output), *options])
+        return status, json.loads(output.read_text())["cases"] if status == 0 else None
+
+    def test_jsonl_score_threshold_and_nested_fields(self):
+        lines = [
+            {"input": {"id": "a"}, "scores": {"faithfulness": 0.9}, "tier": "critical"},
+            {"input": {"id": "a"}, "scores": {"faithfulness": 0.79}, "tier": "critical"},
+            {"input": {"id": "b"}, "scores": {"faithfulness": 0.8}, "tier": "normal"},
+        ]
+        status, cases = self.adapt("r.jsonl", "\n".join(json.dumps(line) for line in lines), "--id-field", "input.id",
+                                   "--score-field", "scores.faithfulness", "--min-score", "0.8", "--severity-field", "tier")
+        self.assertEqual(status, 0)
+        self.assertEqual(cases, [{"id": "a", "trials": [True, False], "severity": "critical"},
+                                 {"id": "b", "trials": [True], "severity": "normal"}])
+
+    def test_csv_pass_field_and_slices(self):
+        status, cases = self.adapt("r.csv", "test_id,success,slices\nx,true,eu;high-risk\nx,1,eu;high-risk\ny,false,\n",
+                                   "--id-field", "test_id", "--pass-field", "success", "--slices-field", "slices")
+        self.assertEqual(status, 0)
+        self.assertEqual(cases, [{"id": "x", "trials": [True, True], "slices": ["eu", "high-risk"]},
+                                 {"id": "y", "trials": [False]}])
+
+    def test_missing_id_bad_values_and_option_misuse_exit_2(self):
+        self.assertEqual(self.adapt("r.json", '[{"ok": true}]', "--id-field", "id", "--pass-field", "ok")[0], 2)
+        self.assertEqual(self.adapt("r.json", '[{"id": "a", "ok": "yes"}]', "--id-field", "id", "--pass-field", "ok")[0], 2)
+        self.assertEqual(self.adapt("r.json", '[{"id": "a", "s": true}]', "--id-field", "id", "--score-field", "s", "--min-score", "1")[0], 2)
+        self.assertEqual(self.adapt("r.json", '[{"id": "a", "s": 1}]', "--id-field", "id", "--score-field", "s")[0], 2)
+        self.assertEqual(self.adapt("r.json", '[{"id": "a", "ok": true}]', "--id-field", "id", "--pass-field", "ok", "--score-field", "s")[0], 2)
+
+    def test_doctor_reports_compatibility_and_fails_on_mismatch(self):
+        import contextlib
+        import io
+        v2 = Path(__file__).resolve().parent / "fixtures" / "v2"
+        example = Path(__file__).resolve().parents[1] / "examples" / "merchant-onboarding"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["doctor", "--policy", str(v2 / "policy.toml"), "--evidence", str(v2 / "passing.json"),
+                                   "--candidate", "fixture-revision"]), 0)
+        self.assertIn("the check would return pass", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["doctor", "--policy", str(example / "agent-release.toml"), "--evidence", str(v2 / "passing.json"),
+                                   "--candidate", "fixture-revision"]), 2)
+        self.assertIn("FAIL policy and evidence: evidence dataset does not match", out.getvalue())
