@@ -150,6 +150,11 @@ def _adapt(args):
                 raise InputError("--scorer applies only to inspect")
             evidence = adapters.promptfoo(data, args.candidate, args.dataset, args.evaluator)
         else:
+            if args.input.suffix.lower() == ".eval":
+                raise InputError(
+                    "this is a binary .eval log; run Inspect with --log-format json, "
+                    "or convert it with `inspect log convert --to json --output-dir <dir>`"
+                )
             evidence = adapters.inspect(
                 _load_json(args.input.read_bytes()), args.candidate, args.dataset, args.evaluator, args.scorer
             )
