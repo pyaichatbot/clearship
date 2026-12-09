@@ -17,6 +17,12 @@ Edge cases to know before you enforce:
 - **Solo maintainer.** GitHub does not let you approve your own pull request,
   so code-owner review cannot protect the gate from you. For one person the
   moving-bar guard records intent; it is not a control. That is usually fine.
+- **Deliberate policy change.** Lowering the bar blocks with `policy_change`
+  until someone approves those exact policy bytes. On GitHub, run an approval
+  job behind an environment with required reviewers when the pull request has
+  a label such as `policy-change`, write `approval.json` from the approver's
+  login, and pass it as `policy-approval`. Turn on "Prevent self-review" for
+  teams; leave it off only when one person owns the project.
 - **Partial telemetry.** A budget needs its metric on every case, or the check
   exits 2 and says how many cases lack it. Leave the budget out until every
   case records the metric.
@@ -245,7 +251,8 @@ runner's `config.toml`, for example
 `/opt/clearship/clearship-0.2.0-py3-none-any.whl`.
 Optional inputs `baseline_path`, `held_out_path`, `human_baseline_path`, `approved_policy_path` and
 `policy_approval_path` map to the CLI flags of the same names; an empty value
-leaves the flag out.
+leaves the flag out. Set `report_only: true` to report a block without failing
+the job while you tune the policy; an execution error still fails it.
 Copy the component consumer and fixture layout into a new project like this:
 
 ```sh

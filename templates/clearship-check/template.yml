@@ -30,6 +30,10 @@ spec:
     policy_approval_path:
       default: ''
       description: JSON approval naming approved_by and the accepted policy_sha256
+    report_only:
+      type: boolean
+      default: false
+      description: Report a policy block without failing the job; execution errors still fail
     needs:
       type: array
       description: Upstream jobs whose artifacts provide policy, evidence, or the wheel
@@ -47,6 +51,7 @@ spec:
     CLEARSHIP_APPROVED_POLICY: $[[ inputs.approved_policy_path ]]
     CLEARSHIP_HUMAN_BASELINE: $[[ inputs.human_baseline_path ]]
     CLEARSHIP_POLICY_APPROVAL: $[[ inputs.policy_approval_path ]]
+    CLEARSHIP_REPORT_ONLY: "$[[ inputs.report_only ]]"
   script:
     - |
       if [ ! -f "$CLEARSHIP_WHEEL" ]; then
@@ -65,6 +70,7 @@ spec:
       [ -z "$CLEARSHIP_HUMAN_BASELINE" ] || set -- "$@" --human-baseline "$CLEARSHIP_HUMAN_BASELINE"
       [ -z "$CLEARSHIP_APPROVED_POLICY" ] || set -- "$@" --approved-policy "$CLEARSHIP_APPROVED_POLICY"
       [ -z "$CLEARSHIP_POLICY_APPROVAL" ] || set -- "$@" --policy-approval "$CLEARSHIP_POLICY_APPROVAL"
+      [ "$CLEARSHIP_REPORT_ONLY" != "true" ] || set -- "$@" --report-only
       clearship check "$@"
   artifacts:
     when: always
