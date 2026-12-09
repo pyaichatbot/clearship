@@ -277,8 +277,8 @@ error. It prints `verified`, the sorted `failures` and the
 | Exit | Meaning |
 | --- | --- |
 | 0 | Every digest matches and the owners, rollback trigger and rollout mode are present. |
-| 1 | Verification failed. `failures` names each check: `artifact`, `behavior:<name>`, `model_id`, `policy`, `evidence`, `report`, `report_decision`, `report_bindings`, `decision_owner`, `operating_owners`, `rollback_trigger`, `rollout_mode`. |
-| 2 | The manifest is malformed or a referenced file cannot be read. |
+| 1 | Verification failed. `failures` names each check: `artifact`, `behavior:<name>`, `model_id`, `policy`, `evidence`, `report`, `report_decision`, `report_bindings`, `decision_owner`, `operating_owners`, `rollback_trigger`, `rollout_mode`. A referenced file that is missing, replaced by a symbolic link or unreadable fails its check, and a report that is not valid JSON fails `report_decision`. |
+| 2 | Bad input: the manifest itself is missing, not JSON or malformed, or a flag is invalid (for example a malformed `--artifact-digest`, or no `--artifact-digest` when the manifest records only a digest). |
 
 The manifest identifies content. Store it with the release artifact in a
 protected location and authenticate who produced it through your pipeline.
