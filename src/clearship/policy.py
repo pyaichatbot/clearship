@@ -54,6 +54,7 @@ class Policy:
     severity: dict | None = None
     slices: dict | None = None
     held_out: dict | None = None
+    case_content_sha256: str | None = None
 
     @classmethod
     def parse(cls, value):
@@ -62,7 +63,7 @@ class Policy:
         version = value.get("schema_version")
         _version(version, "policy")
         base = {"schema_version", "dataset", "min_cases", "min_pass_percent", "critical_cases"}
-        extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out"}
+        extras = {"min_trials", "case_ids", "case_manifest_sha256", "case_content_sha256", "severity", "slices", "held_out"}
         if version == 1:
             _fields(value, base, "policy")
         elif value.keys() - base - extras or base - value.keys():
@@ -106,6 +107,9 @@ class Policy:
             if manifest is not None and manifest != derived:
                 raise InputError("policy case manifest digest does not match policy.case_ids")
             manifest = derived
+        content = value.get("case_content_sha256")
+        if content is not None and (not isinstance(content, str) or not _SHA256.fullmatch(content)):
+            raise InputError("policy.case_content_sha256 must be a lowercase SHA-256 digest")
         severity = value.get("severity", {})
         if not isinstance(severity, dict):
             raise InputError("policy.severity must be a table")
@@ -155,7 +159,8 @@ class Policy:
                 "dataset": held_out["dataset"], "min_pass_percent": held_out["min_pass_percent"], "min_cases": count,
                 "evaluator": held_out.get("evaluator"), "max_gap_percent": held_out.get("max_gap_percent"),
             }
-        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity, parsed_slices, held_out)
+        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity, parsed_slices, held_out,
+                   case_content_sha256=content)
 
 
 @dataclass(frozen=True)
@@ -239,9 +244,13 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
     if candidate.schema_version < approved.schema_version:
         found.append("schema_version")
     approved_lock = (approved.locked_case_ids, approved.case_manifest_sha256)
-    same_lock = approved_lock != (None, None) and approved_lock == (candidate.locked_case_ids, candidate.case_manifest_sha256)
-    if candidate.dataset != approved.dataset and not same_lock:  # a rename keeping the same locked case list is not looser
+    # A rename is not looser only when the same case list and the same case contents are pinned in both policies.
+    same_cases = approved_lock != (None, None) and approved_lock == (candidate.locked_case_ids, candidate.case_manifest_sha256)
+    same_content = approved.case_content_sha256 is not None and approved.case_content_sha256 == candidate.case_content_sha256
+    if candidate.dataset != approved.dataset and not (same_cases and same_content):
         found.append("dataset")
+    if approved.case_content_sha256 is not None and candidate.case_content_sha256 != approved.case_content_sha256:
+        found.append("case_content_sha256")
     if candidate.min_cases < approved.min_cases:
         found.append("min_cases")
     if candidate.min_pass_percent < approved.min_pass_percent:
