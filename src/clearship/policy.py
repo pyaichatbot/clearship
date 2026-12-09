@@ -53,6 +53,7 @@ class Policy:
     case_manifest_sha256: str | None = None
     severity: dict | None = None
     slices: dict | None = None
+    held_out: dict | None = None
 
     @classmethod
     def parse(cls, value):
@@ -61,7 +62,7 @@ class Policy:
         version = value.get("schema_version")
         _version(version, "policy")
         base = {"schema_version", "dataset", "min_cases", "min_pass_percent", "critical_cases"}
-        extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices"}
+        extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out"}
         if version == 1:
             _fields(value, base, "policy")
         elif value.keys() - base - extras or base - value.keys():
@@ -134,7 +135,27 @@ class Policy:
                 raise InputError(f"policy.slices.{name}.min_cases must be a positive integer")
             _percentage(threshold, f"policy.slices.{name}.min_pass_percent")
             parsed_slices[name] = {"min_cases": count, "min_pass_percent": threshold}
-        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity, parsed_slices)
+        held_out = value.get("held_out")
+        if held_out is not None:
+            known = {"dataset", "min_pass_percent", "min_cases", "evaluator", "max_gap_percent"}
+            if not isinstance(held_out, dict) or held_out.keys() - known or not {"dataset", "min_pass_percent"} <= held_out.keys():
+                raise InputError("policy.held_out must contain dataset and min_pass_percent and may contain min_cases, evaluator, max_gap_percent")
+            _identifier(held_out["dataset"], "policy.held_out.dataset")
+            if held_out["dataset"] == dataset:
+                raise InputError("policy.held_out.dataset must differ from policy.dataset")
+            _percentage(held_out["min_pass_percent"], "policy.held_out.min_pass_percent")
+            count = held_out.get("min_cases", 1)
+            if type(count) is not int or count < 1:
+                raise InputError("policy.held_out.min_cases must be a positive integer")
+            if "evaluator" in held_out:
+                _identifier(held_out["evaluator"], "policy.held_out.evaluator")
+            if "max_gap_percent" in held_out:
+                _percentage(held_out["max_gap_percent"], "policy.held_out.max_gap_percent")
+            held_out = {
+                "dataset": held_out["dataset"], "min_pass_percent": held_out["min_pass_percent"], "min_cases": count,
+                "evaluator": held_out.get("evaluator"), "max_gap_percent": held_out.get("max_gap_percent"),
+            }
+        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity, parsed_slices, held_out)
 
 
 @dataclass(frozen=True)
@@ -212,9 +233,69 @@ class Evidence:
         return cls(candidate, dataset, evaluator, results, version, manifest)
 
 
-def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str) -> dict:
+def loosenings(approved: Policy, candidate: Policy) -> list[str]:
+    """List every policy change that is not provably as strict as the approved policy."""
+    found = []
+    if candidate.schema_version < approved.schema_version:
+        found.append("schema_version")
+    if candidate.dataset != approved.dataset:
+        found.append("dataset")
+    if candidate.min_cases < approved.min_cases:
+        found.append("min_cases")
+    if candidate.min_pass_percent < approved.min_pass_percent:
+        found.append("min_pass_percent")
+    found.extend(f"critical_cases:{case}" for case in sorted(approved.critical_cases - candidate.critical_cases))
+    if candidate.min_trials < approved.min_trials:
+        found.append("min_trials")
+    approved_lock = (approved.locked_case_ids, approved.case_manifest_sha256)
+    if approved_lock != (None, None) and approved_lock != (candidate.locked_case_ids, candidate.case_manifest_sha256):
+        found.append("case_ids")
+    old_tiers, new_tiers = approved.severity or {}, candidate.severity or {}
+    for tier in sorted(old_tiers.keys() | new_tiers.keys()):
+        old, new = old_tiers.get(tier), new_tiers.get(tier)
+        # Any weight change or added/removed tier reweights the aggregate, so it needs approval.
+        if old is None or new is None or old["weight"] != new["weight"] or (
+            old["min_pass_percent"] is not None
+            and (new["min_pass_percent"] is None or new["min_pass_percent"] < old["min_pass_percent"])
+        ):
+            found.append(f"severity:{tier}")
+    for name, old in sorted((approved.slices or {}).items()):
+        new = (candidate.slices or {}).get(name)
+        if new is None or new["min_cases"] < old["min_cases"] or new["min_pass_percent"] < old["min_pass_percent"]:
+            found.append(f"slices:{name}")
+    old, new = approved.held_out, candidate.held_out
+    if old is not None and (
+        new is None
+        or (new["dataset"], new["evaluator"]) != (old["dataset"], old["evaluator"])
+        or new["min_cases"] < old["min_cases"]
+        or new["min_pass_percent"] < old["min_pass_percent"]
+        or old["max_gap_percent"] is not None
+        and (new["max_gap_percent"] is None or new["max_gap_percent"] > old["max_gap_percent"])
+    ):
+        found.append("held_out")
+    return found
+
+
+def _pass_percent(evidence):
+    total = len(evidence.cases)
+    return Fraction(sum(case.passed for case in evidence.cases.values()) * 100, total) if total else Fraction(0)
+
+
+def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_out: Evidence | None = None) -> dict:
     """Return deterministic rule-level results with exact threshold comparisons."""
     _identifier(expected_candidate, "expected candidate")
+    if (policy.held_out is None) != (held_out is None):
+        raise InputError(
+            "policy.held_out requires held-out evidence" if held_out is None
+            else "held-out evidence requires policy.held_out"
+        )
+    if held_out is not None:
+        if held_out.candidate != expected_candidate:
+            raise InputError("held-out evidence candidate does not match the expected revision")
+        if held_out.dataset != policy.held_out["dataset"]:
+            raise InputError("held-out evidence dataset does not match policy.held_out.dataset")
+        if policy.held_out["evaluator"] is not None and held_out.evaluator != policy.held_out["evaluator"]:
+            raise InputError("held-out evidence evaluator does not match policy.held_out.evaluator")
     if evidence.candidate != expected_candidate:
         raise InputError("evidence candidate does not match the expected revision")
     if evidence.dataset != policy.dataset:
@@ -276,6 +357,23 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str) -> dic
             slice_pct = Fraction(slice_pass * 100, len(ids)) if ids else Fraction(0)
             rules.append({"id": f"slice:{slice_name}", "passed": len(ids) >= config["min_cases"] and bool(ids) and slice_pct >= config["min_pass_percent"], "actual": round(float(slice_pct), 4) if ids else None, "required": config["min_pass_percent"], "total_cases": len(ids), "min_cases": config["min_cases"], "failed_case_ids": sorted(case_id for case_id in ids if not evidence.cases[case_id].passed)})
 
+    if held_out is not None:
+        config = policy.held_out
+        held_percent = _pass_percent(held_out)
+        overlap = sorted(held_out.cases.keys() & evidence.cases.keys())
+        rules.extend([
+            {"id": "held_out_minimum_cases", "passed": len(held_out.cases) >= config["min_cases"], "actual": len(held_out.cases), "required": config["min_cases"]},
+            {"id": "held_out_pass_percent", "passed": bool(held_out.cases) and held_percent >= config["min_pass_percent"], "actual": round(float(held_percent), 4) if held_out.cases else None, "required": config["min_pass_percent"]},
+            {"id": "held_out_disjoint", "passed": not overlap, "case_ids": overlap},
+        ])
+        gap = _pass_percent(evidence) - held_percent
+        held_out_summary = {
+            "dataset": held_out.dataset, "evaluator": held_out.evaluator,
+            "total_cases": len(held_out.cases), "passed_cases": sum(case.passed for case in held_out.cases.values()),
+            "gap_percent": round(float(gap), 4), "max_gap_percent": config["max_gap_percent"],
+            "gap_warning": config["max_gap_percent"] is not None and gap > config["max_gap_percent"],
+        }
+
     result = {
         "schema_version": 2 if 2 in (policy.schema_version, evidence.schema_version) else 1, "decision": "pass" if all(rule["passed"] for rule in rules) else "block",
         "candidate": evidence.candidate, "dataset": evidence.dataset, "evaluator": evidence.evaluator,
@@ -288,4 +386,6 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str) -> dic
         result["metadata"] = {case_id: case.metadata for case_id, case in evidence.cases.items() if case.metadata is not None}
         result["case_manifest_sha256"] = _digest(evidence.cases)
         result["case_ids"] = sorted(evidence.cases)
+    if held_out is not None:
+        result["held_out"] = held_out_summary
     return result

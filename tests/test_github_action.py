@@ -194,6 +194,31 @@ class PublisherTests(unittest.TestCase):
         self.assertIn("`locked_case_manifest`", body)
         self.assertNotIn("arbitrary untrusted metadata", body)
 
+    def test_v04_held_out_and_policy_change_rules_publish(self):
+        report = make_v2_report()
+        report["rules"] += [
+            {"id": "held_out_minimum_cases", "passed": True, "actual": 4, "required": 2},
+            {"id": "held_out_pass_percent", "passed": True, "actual": 75.0, "required": 70},
+            {"id": "held_out_disjoint", "passed": True, "case_ids": []},
+            {"id": "policy_change", "passed": True, "case_ids": ["min_pass_percent"], "approved_by": "release-owner"},
+        ]
+        report["held_out"] = {
+            "dataset": "held-v1", "evaluator": "protected-job", "total_cases": 4, "passed_cases": 3,
+            "gap_percent": 25.0, "max_gap_percent": 10, "gap_warning": True,
+        }
+        report["held_out_evidence_sha256"] = "4" * 64
+        report["approved_policy_sha256"] = "5" * 64
+        FakeGitHub.archive = archive(report)
+        self.run_publish()
+        body = next(call[2]["body"] for call in FakeGitHub.calls if call[0] == "POST")
+        self.assertIn("approved by `release-owner`", body)
+        self.assertIn("exceeds held-out by 25.0 points", body)
+        report["held_out"]["evaluator"] = "bad`id"
+        FakeGitHub.archive = archive(report)
+        FakeGitHub.calls = []
+        with self.assertRaisesRegex(PublishError, "held-out summary"):
+            self.run_publish()
+
     def test_v2_report_allows_legacy_rules_for_v1_policy_and_checks_baseline_shape(self):
         report = make_report()
         report.update({

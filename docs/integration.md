@@ -79,6 +79,9 @@ produces evidence:
 | `evidence` | required | Evidence JSON from your evaluator. |
 | `candidate` | PR head SHA, else `github.sha` | Revision the evidence must name. |
 | `baseline` | empty | Last approved schema v2 report; adds an advisory diff, never changes the decision. |
+| `held-out` | empty | Held-out evidence from a protected job; required when the policy has `[held_out]`. |
+| `approved-policy` | empty | Last approved policy from a protected revision; a loosened policy then blocks. |
+| `policy-approval` | empty | JSON approval that accepts the exact candidate policy bytes. |
 | `report-only` | `false` | Report a block without failing the job. |
 | `upload` | `true` | Upload the JSON decision for the publisher. |
 | `artifact-name` | `clearship-decision-<run attempt>` | Artifact name for the decision. |
@@ -177,6 +180,9 @@ runner's `config.toml`, for example
 `volumes = ["/srv/clearship/wheel:/opt/clearship:ro"]` under
 `[runners.docker]`, and set `CLEARSHIP_WHEEL_PATH` to
 `/opt/clearship/clearship-0.2.0-py3-none-any.whl`.
+Optional inputs `baseline_path`, `held_out_path`, `approved_policy_path` and
+`policy_approval_path` map to the CLI flags of the same names; an empty value
+leaves the flag out.
 Copy the component consumer and fixture layout into a new project like this:
 
 ```sh
@@ -203,6 +209,40 @@ installed GitLab tier.
 Provider references: [CI/CD components](https://docs.gitlab.com/ci/components/),
 [merge-request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/),
 [merge-request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/).
+
+## Trusted recipes for the moving bar and held-out suite (v0.4)
+
+The guard only works when the pull request cannot supply its own approved
+policy, approval, or held-out evidence.
+
+1. **Approved policy.** Read it from the target branch, not the change. On
+   GitHub, check out the pull-request base SHA into a separate path and pass
+   `approved-policy: base/agent-release.toml`; pass the head copy as `policy`.
+   On GitLab, fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_SHA` into a separate path
+   and set `approved_policy_path`.
+2. **Approval.** Produce `approval.json` in a job that runs only after a
+   protected approval: a GitHub environment with required reviewers, or a
+   GitLab protected environment or manual job limited to release owners. Write
+   `sha256sum agent-release.toml`, the approver's identifier and
+   `"schema_version": 1`, and pass the file as an artifact to the gate.
+3. **Held-out evidence.** Run the held-out suite in a separate job whose data
+   and credentials the tuning team cannot read or change, and set
+   `evaluator` in `[held_out]` to that job's identifier. Pass its evidence as
+   an artifact to the gate.
+
+### Platform capability matrix
+
+Each entry names the platform feature the recipe relies on. None has been
+verified end to end on a live repository yet; treat them as needing live
+validation before you make the gate required.
+
+| Capability | GitHub Free (public) | GitHub Team/Enterprise | GitLab Free | GitLab Premium/Ultimate |
+| --- | --- | --- | --- | --- |
+| Required status check for the gate | Rulesets | Rulesets | Protected branches with "pipelines must succeed" | Same |
+| Read approved policy from the target revision | Base SHA checkout | Same | Target branch SHA in MR pipelines | Same |
+| Protected approval for `policy-approval` | Environment reviewers (public repos) | Environment reviewers | Manual job on a protected branch | Protected environments with approval rules |
+| Separate held-out producer | Separate job and secrets | Same, plus environment secrets | Separate job, protected variables | Same |
+| Merge queue or train support | `merge_group` path, unverified | Same | Not applicable | Merge trains, unverified |
 
 ## Migration boundaries
 

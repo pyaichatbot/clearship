@@ -15,6 +15,18 @@ spec:
       default: agent-release.toml
     evidence_path:
       default: evidence.json
+    baseline_path:
+      default: ''
+      description: Optional last approved schema v2 report for an advisory case diff
+    held_out_path:
+      default: ''
+      description: Held-out evidence from a protected job, required by a [held_out] policy
+    approved_policy_path:
+      default: ''
+      description: Last approved policy from a protected revision; a loosened policy then blocks
+    policy_approval_path:
+      default: ''
+      description: JSON approval naming approved_by and the accepted policy_sha256
     needs:
       type: array
       description: Upstream jobs whose artifacts provide policy, evidence, or the wheel
@@ -27,6 +39,10 @@ spec:
     CLEARSHIP_WHEEL: $[[ inputs.wheel_path ]]
     CLEARSHIP_POLICY: $[[ inputs.policy_path ]]
     CLEARSHIP_EVIDENCE: $[[ inputs.evidence_path ]]
+    CLEARSHIP_BASELINE: $[[ inputs.baseline_path ]]
+    CLEARSHIP_HELD_OUT: $[[ inputs.held_out_path ]]
+    CLEARSHIP_APPROVED_POLICY: $[[ inputs.approved_policy_path ]]
+    CLEARSHIP_POLICY_APPROVAL: $[[ inputs.policy_approval_path ]]
   script:
     - |
       if [ ! -f "$CLEARSHIP_WHEEL" ]; then
@@ -38,13 +54,13 @@ spec:
         echo "clearship: offline installation of the trusted wheel failed" >&2
         exit 2
       fi
-    - >-
-      clearship check
-      --policy "$CLEARSHIP_POLICY"
-      --evidence "$CLEARSHIP_EVIDENCE"
-      --candidate "$CI_COMMIT_SHA"
-      --report clearship-report.json
-      --markdown clearship-report.md
+    - |
+      set -- --policy "$CLEARSHIP_POLICY" --evidence "$CLEARSHIP_EVIDENCE" --candidate "$CI_COMMIT_SHA" --report clearship-report.json --markdown clearship-report.md
+      [ -z "$CLEARSHIP_BASELINE" ] || set -- "$@" --baseline "$CLEARSHIP_BASELINE"
+      [ -z "$CLEARSHIP_HELD_OUT" ] || set -- "$@" --held-out "$CLEARSHIP_HELD_OUT"
+      [ -z "$CLEARSHIP_APPROVED_POLICY" ] || set -- "$@" --approved-policy "$CLEARSHIP_APPROVED_POLICY"
+      [ -z "$CLEARSHIP_POLICY_APPROVAL" ] || set -- "$@" --policy-approval "$CLEARSHIP_POLICY_APPROVAL"
+      clearship check "$@"
   artifacts:
     when: always
     paths:

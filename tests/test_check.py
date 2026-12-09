@@ -296,3 +296,116 @@ class CheckTests(unittest.TestCase):
         baseline.write_text("{}")
         status, report, _ = self.check(EXAMPLE / "passing.json", "mock-passing", "--baseline", str(baseline))
         self.assertEqual((status, report["error"]), (2, "--baseline requires schema v2 evidence"))
+
+
+V2 = Path(__file__).resolve().parent / "fixtures" / "v2"
+
+
+class V04Tests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.directory = Path(work.name)
+        self.base_policy = (V2 / "policy.toml").read_text()
+
+    def write(self, name, text):
+        path = self.directory / name
+        path.write_text(text)
+        return path
+
+    def run_check(self, policy_text, *options):
+        policy = self.write("policy.toml", policy_text)
+        report = self.directory / "report.json"
+        status = main(
+            ["check", "--policy", str(policy), "--evidence", str(V2 / "passing.json"),
+             "--candidate", "fixture-revision", "--report", str(report),
+             "--markdown", str(self.directory / "report.md"), *options]
+        )
+        return status, json.loads(report.read_text())
+
+    def approval(self, policy_text, approver="release-owner"):
+        import hashlib
+        digest = hashlib.sha256(policy_text.encode()).hexdigest()
+        return self.write("approval.json", json.dumps({"schema_version": 1, "policy_sha256": digest, "approved_by": approver}))
+
+    def test_loosened_policy_blocks_until_named_approver_accepts_it(self):
+        approved = self.write("approved.toml", self.base_policy)
+        loosened = self.base_policy.replace("min_pass_percent = 80", "min_pass_percent = 70").replace(
+            'critical_cases = ["critical-document"]', "critical_cases = []"
+        )
+        status, report = self.run_check(loosened, "--approved-policy", str(approved))
+        self.assertEqual(status, 1)
+        rule = report["rules"][-1]
+        self.assertEqual(rule, {"id": "policy_change", "passed": False, "case_ids": ["min_pass_percent", "critical_cases:critical-document"]})
+        status, report = self.run_check(loosened, "--approved-policy", str(approved), "--policy-approval", str(self.approval(loosened)))
+        self.assertEqual(status, 0)
+        self.assertEqual(report["rules"][-1]["approved_by"], "release-owner")
+        # an approval for different policy bytes does not carry over
+        status, _ = self.run_check(loosened + "\n", "--approved-policy", str(approved), "--policy-approval", str(self.approval(loosened)))
+        self.assertEqual(status, 1)
+
+    def test_tightened_or_unchanged_policy_needs_no_approval(self):
+        approved = self.write("approved.toml", self.base_policy)
+        tighter = self.base_policy.replace("min_pass_percent = 80", "min_pass_percent = 85")
+        status, report = self.run_check(tighter, "--approved-policy", str(approved))
+        self.assertEqual(status, 0)
+        self.assertEqual(report["rules"][-1], {"id": "policy_change", "passed": True, "case_ids": []})
+
+    def test_reweighting_removing_lock_or_slice_counts_as_loosening(self):
+        approved = self.write("approved.toml", self.base_policy)
+        for change, expected in (
+            (("weight = 5", "weight = 6"), "severity:critical"),
+            (('case_ids = ["critical-document", "majority-case", "minority-case"]\n', ""), "case_ids"),
+            (("min_cases = 1\nmin_pass_percent = 100", "min_cases = 1\nmin_pass_percent = 90"), "slices:minority"),
+            (("dataset = \"merchant-onboarding-v2\"", "dataset = \"merchant-onboarding-v3\""), "dataset"),
+        ):
+            policy = self.base_policy.replace(*change)
+            self.assertNotEqual(policy, self.base_policy)
+            from clearship.policy import Policy, loosenings
+            import tomllib
+            self.assertIn(expected, loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(policy))))
+
+    def test_malformed_or_orphan_approval_is_an_input_error(self):
+        approved = self.write("approved.toml", self.base_policy)
+        bad = self.write("bad.json", json.dumps({"policy_sha256": "x", "approved_by": "a"}))
+        self.assertEqual(self.run_check(self.base_policy, "--approved-policy", str(approved), "--policy-approval", str(bad))[0], 2)
+        self.assertEqual(self.run_check(self.base_policy, "--policy-approval", str(self.approval(self.base_policy)))[0], 2)
+
+    def held_out(self, results, ids=None, evaluator="protected-job"):
+        ids = ids or [f"held-{index}" for index in range(len(results))]
+        cases = [{"id": case_id, "trials": [result]} for case_id, result in zip(ids, results)]
+        return self.write("held.json", json.dumps({
+            "schema_version": 2, "candidate": "fixture-revision", "dataset": "held-out-v1",
+            "evaluator": evaluator, "cases": cases,
+        }))
+
+    def held_policy(self, max_gap=10):
+        return self.base_policy + (
+            '\n[held_out]\ndataset = "held-out-v1"\nevaluator = "protected-job"\n'
+            f"min_cases = 4\nmin_pass_percent = 70\nmax_gap_percent = {max_gap}\n"
+        )
+
+    def test_held_out_threshold_blocks_and_gap_only_warns(self):
+        status, report = self.run_check(self.held_policy(), "--held-out", str(self.held_out([True, True, True, False])))
+        self.assertEqual(status, 0)
+        self.assertEqual(report["held_out"]["gap_percent"], 25.0)
+        self.assertTrue(report["held_out"]["gap_warning"])
+        self.assertIn("exceeds held-out", (self.directory / "report.md").read_text())
+        status, report = self.run_check(self.held_policy(), "--held-out", str(self.held_out([True, True, False, False])))
+        self.assertEqual(status, 1)
+        self.assertFalse(next(rule for rule in report["rules"] if rule["id"] == "held_out_pass_percent")["passed"])
+
+    def test_held_out_overlap_blocks_and_wrong_producer_or_missing_input_errors(self):
+        overlap = self.held_out([True] * 4, ["critical-document", "h1", "h2", "h3"])
+        status, report = self.run_check(self.held_policy(), "--held-out", str(overlap))
+        self.assertEqual(status, 1)
+        self.assertEqual(next(rule for rule in report["rules"] if rule["id"] == "held_out_disjoint")["case_ids"], ["critical-document"])
+        self.assertEqual(self.run_check(self.held_policy(), "--held-out", str(self.held_out([True] * 4, evaluator="dev-job")))[0], 2)
+        self.assertEqual(self.run_check(self.held_policy())[0], 2)
+        self.assertEqual(self.run_check(self.base_policy, "--held-out", str(self.held_out([True] * 4)))[0], 2)
+
+    def test_removing_held_out_suite_is_a_loosening(self):
+        approved = self.write("approved.toml", self.held_policy())
+        status, report = self.run_check(self.base_policy, "--approved-policy", str(approved))
+        self.assertEqual(report["rules"][-1]["case_ids"], ["held_out"])
+        self.assertEqual(status, 1)

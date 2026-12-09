@@ -33,6 +33,10 @@ _RULE_SHAPES = {
     "critical_coverage": {"id", "passed", "case_ids"},
     "critical_failures": {"id", "passed", "case_ids"},
     "critical_flaky": {"id", "passed", "case_ids"},
+    "held_out_minimum_cases": {"id", "passed", "actual", "required"},
+    "held_out_pass_percent": {"id", "passed", "actual", "required"},
+    "held_out_disjoint": {"id", "passed", "case_ids"},
+    "policy_change": {"id", "passed", "case_ids"},
     "locked_case_manifest": {
         "id", "passed", "expected_sha256", "actual_sha256", "missing_case_ids", "unexpected_case_ids",
     },
@@ -193,13 +197,21 @@ def _render_report(report):
             allowed = {"id", "passed", "actual", "required", "case_ids"}
         if evidence_v2 and rule_id.startswith("slice:"):
             allowed = {"id", "passed", "actual", "required", "total_cases", "min_cases", "failed_case_ids"}
+        if rule_id == "policy_change" and "approved_by" in rule:
+            allowed = _RULE_SHAPES["policy_change"] | {"approved_by"}
         if allowed is None or rule.keys() != allowed:
             raise PublishError("decision report contains an unsupported rule shape")
         detail = ""
-        if rule_id in ("critical_coverage", "critical_failures", "critical_flaky"):
+        if rule_id in ("critical_coverage", "critical_failures", "critical_flaky") or (
+            evidence_v2 and rule_id in ("held_out_disjoint", "policy_change")
+        ):
             detail = ", ".join(f"`{value}`" for value in _case_ids(rule.get("case_ids")))
+            if "approved_by" in rule:
+                if not isinstance(rule["approved_by"], str) or not _IDENTIFIER.fullmatch(rule["approved_by"]):
+                    raise PublishError("decision report contains an invalid approver")
+                detail += f"; approved by `{rule['approved_by']}`"
         elif rule_id in ("minimum_cases", "minimum_pass_percent") or (
-            evidence_v2 and rule_id in ("minimum_trials", "weighted_pass_percent")
+            evidence_v2 and rule_id in ("minimum_trials", "weighted_pass_percent", "held_out_minimum_cases", "held_out_pass_percent")
         ):
             if rule_id == "minimum_trials":
                 required = rule["required"]
@@ -210,7 +222,7 @@ def _render_report(report):
                 if ids:
                     detail += " for " + ", ".join(f"`{value}`" for value in ids)
             else:
-                actual, required = _rule_numbers(rule, allow_none=rule_id in ("minimum_pass_percent", "weighted_pass_percent"))
+                actual, required = _rule_numbers(rule, allow_none=rule_id in ("minimum_pass_percent", "weighted_pass_percent", "held_out_pass_percent"))
                 detail = f"actual {actual}, required {required}"
         elif evidence_v2 and rule_id == "locked_case_manifest":
             missing = _case_ids(rule.get("missing_case_ids"))
@@ -243,6 +255,13 @@ def _render_report(report):
         for label, field in (("Newly failing", "newly_failing_case_ids"), ("Newly passing", "newly_passing_case_ids")):
             ids = _case_ids(diff.get(field) if isinstance(diff, dict) else None)
             lines.append(f"- {label}: " + (", ".join(f"`{value}`" for value in ids) or "none"))
+    held_out = report.get("held_out") if evidence_v2 else None
+    if (
+        isinstance(held_out, dict) and held_out.get("gap_warning") is True
+        and type(held_out.get("gap_percent")) in (int, float) and type(held_out.get("max_gap_percent")) is int
+    ):
+        lines.extend(["", f"Warning: dev pass rate exceeds held-out by {held_out['gap_percent']} points "
+                      f"(limit {held_out['max_gap_percent']})."])
     rule_ids = [rule.get("id") if isinstance(rule, dict) else None for rule in rules]
     if len(set(rule_ids)) != len(rule_ids):
         raise PublishError("decision report contains duplicate rules")
@@ -332,7 +351,9 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
         expected_fields |= {
             "evidence_schema_version", "flaky_case_ids", "metadata", "case_manifest_sha256", "case_ids",
         }
-        optional_fields = {"baseline_diff", "baseline_candidate"}
+        optional_fields = {
+            "baseline_diff", "baseline_candidate", "held_out", "held_out_evidence_sha256", "approved_policy_sha256",
+        }
         if not expected_fields <= report.keys() or report.keys() - expected_fields - optional_fields:
             raise PublishError("decision report fields do not match the supported v2 contract")
         if "baseline_candidate" in report and (
@@ -347,6 +368,25 @@ def publish(token, repository, event_path, artifact_name="clearship-decision", w
                 raise PublishError("decision report baseline diff is invalid")
             for value in diff.values():
                 _case_ids(value)
+        for field in ("held_out_evidence_sha256", "approved_policy_sha256"):
+            if field in report and (not isinstance(report[field], str) or not re.fullmatch(r"[0-9a-f]{64}", report[field])):
+                raise PublishError("decision report contains an invalid input digest")
+        if ("held_out" in report) != ("held_out_evidence_sha256" in report):
+            raise PublishError("decision report held-out fields are inconsistent")
+        if "held_out" in report:
+            held_out = report["held_out"]
+            fields = {"dataset", "evaluator", "total_cases", "passed_cases", "gap_percent", "max_gap_percent", "gap_warning"}
+            if (
+                not isinstance(held_out, dict)
+                or held_out.keys() != fields
+                or any(not isinstance(held_out[key], str) or not _IDENTIFIER.fullmatch(held_out[key]) for key in ("dataset", "evaluator"))
+                or any(type(held_out[key]) is not int or held_out[key] < 0 for key in ("total_cases", "passed_cases"))
+                or type(held_out["gap_percent"]) not in (int, float)
+                or not math.isfinite(held_out["gap_percent"])
+                or not (held_out["max_gap_percent"] is None or type(held_out["max_gap_percent"]) is int)
+                or type(held_out["gap_warning"]) is not bool
+            ):
+                raise PublishError("decision report held-out summary is invalid")
         if not isinstance(report["metadata"], dict) or len(report["metadata"]) > 10000:
             raise PublishError("decision report metadata is invalid")
         if not isinstance(report["case_manifest_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", report["case_manifest_sha256"]):

@@ -1,0 +1,16 @@
+schema_version = 2
+dataset = "merchant-onboarding-v2"
+case_ids = ["critical-document", "majority-case", "minority-case"]
+min_cases = 3
+min_pass_percent = 70
+critical_cases = ["critical-document"]
+min_trials = 2
+
+[severity.critical]
+weight = 5
+min_pass_percent = 100
+[severity.normal]
+weight = 1
+[slices.minority]
+min_cases = 1
+min_pass_percent = 100

@@ -57,6 +57,22 @@ jobs:
           candidate: fixture-revision
           baseline: ${{ steps.v2-baseline.outputs.report }}
           upload: 'false'
+      - id: loosened-policy
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: tests/fixtures/v2/policy-loosened.toml
+          approved-policy: tests/fixtures/v2/policy.toml
+          evidence: tests/fixtures/v2/passing.json
+          candidate: fixture-revision
+          upload: 'false'
+      - name: Check the moving-bar guard
+        env:
+          RESULTS: ${{ steps.loosened-policy.outcome }} ${{ steps.loosened-policy.outputs.decision }} ${{ steps.loosened-policy.outputs.exit-code }}
+          REPORT: ${{ steps.loosened-policy.outputs.report }}
+        run: |
+          test "$RESULTS" = "failure block 1"
+          python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1]))["rules"][-1]; assert r == {"id": "policy_change", "passed": False, "case_ids": ["min_pass_percent"]}, r' "$REPORT"
       - name: Check the v2 baseline diff
         env:
           RESULTS: >-

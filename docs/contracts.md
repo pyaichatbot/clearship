@@ -142,8 +142,8 @@ SHA-256 digest computed over the sorted case ID array.
   reports newly failing and newly passing IDs for case IDs present in both
   reports. Added and removed case IDs are listed separately. The diff is
   advisory and does not change the policy decision. It requires v2 evidence.
-  This case-level diff is included in v0.3. Policy-change comparisons remain
-  v0.4 work.
+  This case-level diff is included in v0.3. Policy-change comparisons use
+  `--approved-policy` (v0.4).
 
 ### Schema v2 report
 
@@ -165,13 +165,66 @@ a threshold and at least one case), `critical_coverage`, `critical_failures`,
 `critical_flaky`, `locked_case_manifest` (when locked), and `slice:<name>`. A v1
 policy keeps its four v1 rules. Error reports keep `"schema_version": 1`.
 
-### Planned (v0.4+)
+## Moving-bar guard and held-out suite (v0.4)
+
+Both are opt-in and need a schema v2 policy. Without the new flags and table,
+reports are unchanged.
+
+### Policy-change guard
+
+`--approved-policy last-approved.toml` compares the candidate policy with the
+last approved policy and adds a `policy_change` rule. Its `case_ids` list each
+change that is not provably as strict as before:
+
+| Entry | Meaning |
+| --- | --- |
+| `schema_version`, `dataset` | Downgraded schema or renamed dataset. |
+| `min_cases`, `min_pass_percent`, `min_trials` | Lower value. |
+| `critical_cases:<id>` | Removed critical case. |
+| `case_ids` | Removed or changed case lock. |
+| `severity:<tier>` | Any weight change, added or removed tier, or lowered or removed tier threshold. |
+| `slices:<name>` | Removed slice, or lower `min_cases` or `min_pass_percent`. |
+| `held_out` | Removed suite, changed dataset or evaluator, lower threshold, or larger gap limit. |
+
+A loosened policy blocks (exit 1) unless `--policy-approval approval.json`
+accepts these exact policy bytes:
+
+```json
+{"schema_version": 1, "policy_sha256": "<sha256 of the candidate policy file>", "approved_by": "release-owner"}
+```
+
+A matching approval passes the rule and records `approved_by`. An approval for
+other bytes leaves the block in place. A malformed approval, or an approval
+without `--approved-policy`, is an input error (exit 2). The report adds
+`approved_policy_sha256`. Read the approved policy from a protected revision
+and produce the approval in a protected job or environment; the file does not
+authenticate its author.
+
+### Held-out suite
+
+```toml
+[held_out]
+dataset = "merchant-onboarding-held-out-v1"   # must differ from dataset
+evaluator = "protected-held-out-job"          # optional producer identity
+min_pass_percent = 90
+min_cases = 20                                # default 1
+max_gap_percent = 10                          # optional warning limit
+```
+
+Pass the held-out evidence with `--held-out`. It must name the same candidate,
+the configured dataset and, when set, the configured evaluator; otherwise the
+input is an error. A policy with `[held_out]` and no `--held-out` is an error.
+The rules `held_out_minimum_cases`, `held_out_pass_percent` (unweighted, a case
+passes when every trial passes) and `held_out_disjoint` (no case ID shared with
+the dev evidence) can block. The report adds `held_out_evidence_sha256` and a
+`held_out` summary with `gap_percent`: dev pass rate minus held-out pass rate.
+`gap_warning` is true when the gap exceeds `max_gap_percent`. The warning
+never changes the decision.
+
+### Planned (v0.5+)
 
 Not implemented; recorded so adapters can prepare. Each will be an optional
 addition and will be rejected as an unknown field until it ships.
-
-- `held_out` (v0.4): a separate suite, dataset, threshold, and protected
-  producer, with a dev versus held-out gap warning.
 - `stage` (`offline` or `shadow`) and `source` (`production-snapshot`,
   `synthetic`, or `shadow`) on evidence (v0.6), so policy can require a stage
   before promotion and a minimum production-snapshot share.

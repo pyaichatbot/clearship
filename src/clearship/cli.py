@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 from clearship import adapters
-from clearship.policy import Evidence, InputError, Policy, evaluate
+from clearship.policy import Evidence, InputError, Policy, evaluate, loosenings
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
 
@@ -63,8 +63,13 @@ def _markdown(report):
             else:
                 suffix = f" for {detail}" if detail else ""
                 detail = f"requires {rule['required']} trials{suffix}"
+        if rule.get("approved_by"):
+            detail += f"; approved by `{rule['approved_by']}`"
         suffix = f" ({detail})" if detail else ""
         lines.append(f"- **{result}** `{rule['id']}`{suffix}")
+    held_out = report.get("held_out")
+    if held_out and held_out["gap_warning"]:
+        lines.extend(["", f"Warning: dev pass rate exceeds held-out by {held_out['gap_percent']} points (limit {held_out['max_gap_percent']})."])
     if report["failed_case_ids"]:
         failed = ", ".join(f"`{case}`" for case in report["failed_case_ids"])
         lines.extend(["", f"Failed cases: {failed}"])
@@ -115,6 +120,9 @@ def main(argv=None):
     check.add_argument("--report", type=Path, help="write JSON report, defaults to stdout")
     check.add_argument("--markdown", type=Path, help="also write a Markdown report")
     check.add_argument("--baseline", type=Path, help="last approved JSON report for case-level regression diff")
+    check.add_argument("--held-out", type=Path, help="held-out evidence from a protected job (policy.held_out)")
+    check.add_argument("--approved-policy", type=Path, help="last approved policy; a loosened policy blocks without approval")
+    check.add_argument("--policy-approval", type=Path, help="JSON approval naming approved_by and the policy_sha256 it accepts")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
     adapt = subcommands.add_parser("adapt", help="convert eval-tool output into schema v2 evidence")
     adapt.add_argument("tool", choices=["promptfoo", "inspect"])
@@ -129,8 +137,9 @@ def main(argv=None):
         return _adapt(args)
     try:
         inputs = {args.policy.resolve(), args.evidence.resolve()}
-        if args.baseline is not None:
-            inputs.add(args.baseline.resolve())
+        for extra in (args.baseline, args.held_out, args.approved_policy, args.policy_approval):
+            if extra is not None:
+                inputs.add(extra.resolve())
         outputs = [path.resolve() for path in (args.report, args.markdown) if path is not None]
         if len(set(outputs)) != len(outputs) or inputs.intersection(outputs):
             raise InputError("report paths must be distinct from each other and from inputs")
@@ -150,7 +159,44 @@ def main(argv=None):
                 parse_float=_finite_float,
             )
         )
-        report = evaluate(policy, evidence, args.candidate)
+        held_out = None
+        if args.held_out is not None:
+            held_out_bytes = args.held_out.read_bytes()
+            held_out = Evidence.parse(_load_json(held_out_bytes))
+        report = evaluate(policy, evidence, args.candidate, held_out)
+        if held_out is not None:
+            report["held_out_evidence_sha256"] = hashlib.sha256(held_out_bytes).hexdigest()
+        if args.policy_approval is not None and args.approved_policy is None:
+            raise InputError("--policy-approval requires --approved-policy")
+        if args.approved_policy is not None:
+            if policy.schema_version != 2:
+                raise InputError("--approved-policy requires a schema v2 policy")
+            approved_bytes = args.approved_policy.read_bytes()
+            approved = Policy.parse(tomllib.loads(approved_bytes.decode("utf-8")))
+            loosened = loosenings(approved, policy)
+            approved_by = None
+            if args.policy_approval is not None:
+                approval = _load_json(args.policy_approval.read_bytes())
+                if (
+                    not isinstance(approval, dict)
+                    or approval.keys() != {"schema_version", "policy_sha256", "approved_by"}
+                    or type(approval["schema_version"]) is not int
+                    or approval["schema_version"] != 1
+                    or not isinstance(approval["policy_sha256"], str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", approval["policy_sha256"])
+                    or not isinstance(approval["approved_by"], str)
+                    or not _ID.fullmatch(approval["approved_by"])
+                ):
+                    raise InputError("policy approval must contain schema_version 1, policy_sha256 and approved_by")
+                if approval["policy_sha256"] == hashlib.sha256(policy_bytes).hexdigest():
+                    approved_by = approval["approved_by"]
+            rule = {"id": "policy_change", "passed": not loosened or approved_by is not None, "case_ids": loosened}
+            if approved_by is not None:
+                rule["approved_by"] = approved_by
+            report["rules"].append(rule)
+            if not rule["passed"]:
+                report["decision"] = "block"
+            report["approved_policy_sha256"] = hashlib.sha256(approved_bytes).hexdigest()
         if args.baseline is not None:
             if evidence.schema_version != 2:
                 raise InputError("--baseline requires schema v2 evidence")

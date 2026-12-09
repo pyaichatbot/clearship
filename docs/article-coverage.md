@@ -18,8 +18,8 @@ Clearship exists to keep the bar fixed and visible.
 
 | Step | What Clearship does | Status |
 | --- | --- | --- |
-| 5. Acceptance criteria | `agent-release.toml` holds the bar: accuracy target and critical cases (v0.1); severity weights, slice thresholds, and a locked case set (v0.3). Blocking a loosened policy until a named approver accepts it comes in v0.4; cost and latency budgets in v0.6. | Available, extended in v0.4 and v0.6 |
-| 7. Create evals | Checks evidence against the locked case set and per-slice thresholds. Does not run graders. A separate held-out suite comes in v0.4. | Available in v0.3 |
+| 5. Acceptance criteria | `agent-release.toml` holds the bar: accuracy target and critical cases (v0.1); severity weights, slice thresholds, and a locked case set (v0.3). A loosened policy blocks until a named approver accepts it (v0.4); a held-out suite has its own threshold (v0.4). Cost and latency budgets come in v0.6. | Available, extended in v0.6 |
+| 7. Create evals | Checks evidence against the locked case set and per-slice thresholds. Does not run graders. `clearship adapt` reads promptfoo and Inspect AI output. A held-out suite from a protected job has its own threshold. | Available in v0.3 and v0.4 |
 | 8. Hillclimb | `--report-only` gives a decision per change. `--baseline` lists newly failing and newly passing cases. Multiple trials expose flaky cases; a flaky critical case blocks. | Available in v0.3 |
 | 10. Shadow mode | Shadow results enter as evidence with `stage = "shadow"`, graded on the same rubric, and policy can require them before promotion. | Planned for v0.6 |
 | 11. Sign-off | A release manifest names one decision owner and a rollback trigger, bound to the evidence digests. Promotion blocks when either is missing. | Planned for v0.5 |
@@ -33,7 +33,7 @@ Clearship reads their outputs only as evidence.
 
 | Pitfall | Check | Status |
 | --- | --- | --- |
-| Moving acceptance bar | Every report records the policy digest; a locked case set blocks a dropped case. A loosened threshold blocks until a named approver accepts it. | Digest and lock in v0.3; approval in v0.4 |
-| Tuning to the eval set | A held-out suite from a protected job, with its own threshold and a dev versus held-out gap warning. | Planned for v0.4 |
+| Moving acceptance bar | Every report records the policy digest; a locked case set blocks a dropped case. A loosened threshold blocks until a named approver accepts it. | Available in v0.4 |
+| Tuning to the eval set | A held-out suite from a protected job, with its own threshold and a dev versus held-out gap warning. | Available in v0.4 |
 | Unclear decision ownership | One named decision owner in the release manifest. | Planned for v0.5 |
 | Synthetic or historical-only data | Evidence declares a `source`; policy can require a minimum share from production snapshots. | Planned for v0.6 |

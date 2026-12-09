@@ -25,6 +25,24 @@ inputs:
       advisory case-level diff to the report; it never changes the decision.
     required: false
     default: ''
+  held-out:
+    description: >-
+      Optional path to held-out evidence from a protected job. Required when
+      the policy has a [held_out] table.
+    required: false
+    default: ''
+  approved-policy:
+    description: >-
+      Optional path to the last approved policy, read from a protected
+      revision. A loosened policy then blocks until policy-approval accepts it.
+    required: false
+    default: ''
+  policy-approval:
+    description: >-
+      Optional path to a JSON approval (schema_version, policy_sha256,
+      approved_by) produced by a protected job or environment approval.
+    required: false
+    default: ''
   report-only:
     description: Report a block without failing the job. Use during calibration.
     required: false
@@ -64,6 +82,9 @@ runs:
         CLEARSHIP_CANDIDATE: ${{ inputs.candidate || github.event.pull_request.head.sha || github.sha }}
         CLEARSHIP_REPORT_ONLY: ${{ inputs.report-only }}
         CLEARSHIP_BASELINE: ${{ inputs.baseline }}
+        CLEARSHIP_HELD_OUT: ${{ inputs.held-out }}
+        CLEARSHIP_APPROVED_POLICY: ${{ inputs.approved-policy }}
+        CLEARSHIP_POLICY_APPROVAL: ${{ inputs.policy-approval }}
         CLEARSHIP_PYTHON: ${{ inputs.python }}
       run: |
         set -u
@@ -86,6 +107,15 @@ runs:
         fi
         if [ -n "$CLEARSHIP_BASELINE" ]; then
           args+=(--baseline "$CLEARSHIP_BASELINE")
+        fi
+        if [ -n "$CLEARSHIP_HELD_OUT" ]; then
+          args+=(--held-out "$CLEARSHIP_HELD_OUT")
+        fi
+        if [ -n "$CLEARSHIP_APPROVED_POLICY" ]; then
+          args+=(--approved-policy "$CLEARSHIP_APPROVED_POLICY")
+        fi
+        if [ -n "$CLEARSHIP_POLICY_APPROVAL" ]; then
+          args+=(--policy-approval "$CLEARSHIP_POLICY_APPROVAL")
         fi
         # -P keeps the workspace (which may hold candidate files) off sys.path.
         status=0
