@@ -84,7 +84,9 @@ separate identity and is not matched on later runs.
 
 For an existing workflow, preserve your evaluator and add the gate after it.
 Use the exact source or merge-result revision that was evaluated. Require the
-stable `Clearship Gate / clearship-gate` status through repository rules, then verify a
+`clearship-gate` check from GitHub Actions through repository rules. The UI
+shows it as "Clearship Gate / clearship-gate", and it appears in the rule
+picker only after the gate has run once on a pull request. Then verify a
 block, a pass, a missing report, and a superseded pull request on a real
 repository. Treat the comment as reviewer information. Merge queue support
 needs a separate `merge_group` path and live verification.
@@ -114,6 +116,11 @@ with the contents of `blocked.json` to replay a block, then restore it to
 replay a pass. Set the ordinary `CLEARSHIP_WHEEL_PATH` CI variable to the path
 of a reviewed wheel available in the job container from a runner mount or
 upstream artifact. The component installs it using `--no-index --no-deps`.
+For a runner mount with the Docker executor, add the wheel directory to the
+runner's `config.toml`, for example
+`volumes = ["/srv/clearship/wheel:/opt/clearship:ro"]` under
+`[runners.docker]`, and set `CLEARSHIP_WHEEL_PATH` to
+`/opt/clearship/clearship-0.2.0-py3-none-any.whl`.
 Copy the component consumer and fixture layout into a new project like this:
 
 ```sh

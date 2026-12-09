@@ -48,8 +48,10 @@ Read the [integration guide](docs/integration.md), [architecture](docs/architect
 The GitHub Action, GitLab component, and provider examples are in maintainer
 review. PyPI holds a name-reservation placeholder (0.0.1) only, and no
 functional package release or Marketplace listing has been made.
-Independent GitHub PR and enterprise GitLab MR pass/block evidence is still
-pending.
+The gate has blocked and passed real changes on
+[GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
+self-managed GitLab CE 19.6.3 instance. Enterprise GitLab tiers and
+merged-results pipelines are not yet verified.
 
 Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
 Preview the documentation site with `pip install -r docs/requirements.txt` and

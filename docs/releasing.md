@@ -41,7 +41,9 @@ sha256sum dist/clearship-0.2.0-py3-none-any.whl
 | Consumer shell flows | GitHub and GitLab fixtures produce pass (0) and block (1). Missing GitLab wheel and evidence produce execution error (2). |
 | Consumer configuration | YAML syntax parsed and fixture shell flows checked locally. This does not prove a live provider accepts the pipeline or enforces its merge setting. |
 | Strict MkDocs build | `./scripts/build-docs.sh` passes in strict mode with the pinned `docs/requirements.txt` toolchain. |
-| GitHub Marketplace, GitHub PR, enterprise GitLab MR | Pending maintainer publication and independent provider runs. |
+| Live GitHub PR | Passed on [clearship-demo](https://github.com/pyaichatbot/clearship-demo): PR #1 blocked (merge state BLOCKED, comment edited in place on a second push), PR #2 passed (CLEAN). Action pinned to `71fe43e`. |
+| Live GitLab MR | Passed on self-managed GitLab CE 19.6.3 (Docker, Free tier): component `clearship-check@0.2.0` lints valid; MR !1 failed with exit 1 and "Pipelines must succeed" refused the merge; MR !2 passed and was mergeable. Wheel via read-only runner mount. |
+| GitHub Marketplace, enterprise GitLab tiers, merged-results pipelines | Pending maintainer publication and a Premium or Ultimate instance. |
 
 A local review-candidate wheel was built with setuptools 84.2.1 and
 `SOURCE_DATE_EPOCH=1796774400`. Its recorded checksum is:
@@ -50,13 +52,13 @@ A local review-candidate wheel was built with setuptools 84.2.1 and
 SHA-256 912892c52478ae7974af4b9179612388d50e8f337c1f0e12d4c87201458ce516  clearship-0.2.0-py3-none-any.whl
 ```
 
-This checksum identifies the current local review candidate. Rebuild the wheel
+This checksum identifies the review candidate at `71fe43e`; later README changes alter the wheel metadata. Rebuild the wheel
 from the frozen reviewed revision and verify its checksum again before release.
 
 | Provider claim | Evidence needed before announcing support | Current status |
 | --- | --- | --- |
-| GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Pending an independent repository run. |
-| GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Pending access to an enterprise instance and projects. |
+| GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Verified on pyaichatbot/clearship-demo PRs #1 and #2. |
+| GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Verified on self-managed GitLab CE 19.6.3 (Free). Enterprise tiers and merged-results pipelines pending. |
 | GitHub Marketplace listing | Marketplace submission review and published listing URL. | Not submitted. |
 | PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Name-reservation placeholder 0.0.1 only; no functional release. |
 
