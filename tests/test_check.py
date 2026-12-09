@@ -361,13 +361,23 @@ class V04Tests(_V2Base):
             (("weight = 5", "weight = 6"), "severity:critical"),
             (('case_ids = ["critical-document", "majority-case", "minority-case"]\n', ""), "case_ids"),
             (("min_cases = 1\nmin_pass_percent = 100", "min_cases = 1\nmin_pass_percent = 90"), "slices:minority"),
-            (("dataset = \"merchant-onboarding-v2\"", "dataset = \"merchant-onboarding-v3\""), "dataset"),
         ):
             policy = self.base_policy.replace(*change)
             self.assertNotEqual(policy, self.base_policy)
             from clearship.policy import Policy, loosenings
             import tomllib
             self.assertIn(expected, loosenings(Policy.parse(tomllib.loads(self.base_policy)), Policy.parse(tomllib.loads(policy))))
+
+    def test_dataset_rename_is_allowed_only_under_the_same_case_lock(self):
+        from clearship.policy import Policy, loosenings
+        import tomllib
+        base = tomllib.loads(self.base_policy)
+        renamed = {**base, "dataset": "merchant-onboarding-v3"}
+        self.assertEqual(loosenings(Policy.parse(base), Policy.parse(renamed)), [])
+        unlocked = {key: value for key, value in renamed.items() if key != "case_ids"}
+        self.assertEqual(loosenings(Policy.parse(base), Policy.parse(unlocked)), ["dataset", "case_ids"])
+        no_lock = {key: value for key, value in base.items() if key != "case_ids"}
+        self.assertEqual(loosenings(Policy.parse(no_lock), Policy.parse({**no_lock, "dataset": "merchant-onboarding-v3"})), ["dataset"])
 
     def test_malformed_or_orphan_approval_is_an_input_error(self):
         approved = self.write("approved.toml", self.base_policy)
@@ -470,6 +480,23 @@ class V06Tests(_V2Base):
             status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "fixture-revision"])
         self.assertEqual(status, 2)
         self.assertIn("2 of 3 lack it", stderr.getvalue())
+
+    def test_budget_coverage_uses_measured_cases_above_the_minimum(self):
+        extra = "[budgets]\np95_latency_ms = 1000\nmin_metric_coverage_percent = 60\n"
+        status, report = self.run_v06(extra, self.evidence(latencies=(100, 200, None)))
+        self.assertEqual(status, 0)
+        self.assertEqual(self.rule(report, "budget:p95_latency_ms"), {"id": "budget:p95_latency_ms", "passed": True, "actual": 200.0, "required": 1000, "measured_cases": 2})
+        self.assertEqual(self.run_v06(extra, self.evidence(latencies=(100, None, None)))[0], 2)  # 33% < 60%
+        self.assertEqual(self.run_v06(extra.replace("= 60", "= 100"), self.evidence(latencies=(100, 200, None)))[0], 2)
+        status, report = self.run_v06(extra, self.evidence())
+        self.assertNotIn("measured_cases", self.rule(report, "budget:p95_latency_ms"))  # unchanged when complete
+        from clearship.policy import Policy, loosenings
+        import tomllib
+        base = tomllib.loads(self.base_policy)
+        strict = {**base, "budgets": {"p95_latency_ms": 1000}}
+        lenient = {**base, "budgets": {"p95_latency_ms": 1000, "min_metric_coverage_percent": 90}}
+        self.assertEqual(loosenings(Policy.parse(strict), Policy.parse(lenient)), ["budgets:min_metric_coverage_percent"])
+        self.assertEqual(loosenings(Policy.parse(lenient), Policy.parse(strict)), [])
 
     def test_production_share_budgets_and_human_baseline(self):
         extra = "min_production_share_percent = 60\n[budgets]\np95_latency_ms = 1000\ncost_per_case_usd = 0.02\n"

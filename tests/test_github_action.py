@@ -225,7 +225,7 @@ class PublisherTests(unittest.TestCase):
             {"id": "required_stage", "passed": True, "actual": "shadow", "required": "shadow"},
             {"id": "production_share_percent", "passed": True, "actual": 75.0, "required": 60},
             {"id": "budget:p95_latency_ms", "passed": True, "actual": 900.0, "required": 1000},
-            {"id": "budget:cost_per_case_usd", "passed": True, "actual": 0.02, "required": 0.02},
+            {"id": "budget:cost_per_case_usd", "passed": True, "actual": 0.02, "required": 0.02, "measured_cases": 3},
             {"id": "human_baseline", "passed": True, "actual": 100.0, "required": 90.0, "case_ids": []},
         ]
         FakeGitHub.archive = archive(report)
@@ -233,6 +233,7 @@ class PublisherTests(unittest.TestCase):
         body = next(call[2]["body"] for call in FakeGitHub.calls if call[0] == "POST")
         self.assertIn("`required_stage` (actual shadow, required shadow)", body)
         self.assertIn("`budget:p95_latency_ms` (actual 900.0, required 1000)", body)
+        self.assertIn("`budget:cost_per_case_usd` (actual 0.02, required 0.02, 3 cases measured)", body)
         report["rules"][-5]["actual"] = "<script>"
         FakeGitHub.archive = archive(report)
         FakeGitHub.calls = []

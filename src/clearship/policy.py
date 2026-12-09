@@ -188,12 +188,24 @@ class Policy:
             human = {"evaluator": human.get("evaluator"), "max_drop_percent": drop, "min_shared_cases": shared}
         budgets = value.get("budgets")
         if budgets is not None:
-            if not isinstance(budgets, dict) or not budgets or budgets.keys() - BUDGETS.keys():
-                raise InputError(f"policy.budgets may contain only {', '.join(sorted(BUDGETS))}")
+            if not isinstance(budgets, dict):
+                raise InputError("policy.budgets must be a table")
+            budgets = dict(budgets)
+            coverage = budgets.pop("min_metric_coverage_percent", None)
+            if coverage is not None:
+                _percentage(coverage, "policy.budgets.min_metric_coverage_percent")
+                if coverage < 1:
+                    raise InputError("policy.budgets.min_metric_coverage_percent must be at least 1")
+            if not budgets or budgets.keys() - BUDGETS.keys():
+                raise InputError(
+                    f"policy.budgets may contain only {', '.join(sorted(BUDGETS))} and min_metric_coverage_percent"
+                )
             for name, limit in budgets.items():
                 if type(limit) not in (int, float) or not limit >= 0 or limit == float("inf"):
                     raise InputError(f"policy.budgets.{name} must be a finite non-negative number")
             budgets = {name: Fraction(str(limit)) for name, limit in budgets.items()}
+            if coverage is not None and coverage < 100:
+                budgets["min_metric_coverage_percent"] = coverage
         return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity,
                    parsed_slices, held_out, stage, share, budgets, human, default_severity)
 
@@ -295,7 +307,10 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
     found = []
     if candidate.schema_version < approved.schema_version:
         found.append("schema_version")
-    if candidate.dataset != approved.dataset:
+    # A dataset rename is allowed only when both policies lock the same case list.
+    same_lock = approved.locked_case_ids is not None and (approved.locked_case_ids, approved.case_manifest_sha256) == (
+        candidate.locked_case_ids, candidate.case_manifest_sha256)
+    if candidate.dataset != approved.dataset and not same_lock:
         found.append("dataset")
     if candidate.min_cases < approved.min_cases:
         found.append("min_cases")
@@ -344,9 +359,12 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
     ):
         found.append("human_baseline")
     for name, limit in sorted((approved.budgets or {}).items()):
-        new_limit = (candidate.budgets or {}).get(name)
-        if new_limit is None or new_limit > limit:
-            found.append(f"budgets:{name}")
+        if name in BUDGETS:
+            new_limit = (candidate.budgets or {}).get(name)
+            if new_limit is None or new_limit > limit:
+                found.append(f"budgets:{name}")
+    if (candidate.budgets or {}).get("min_metric_coverage_percent", 100) < (approved.budgets or {}).get("min_metric_coverage_percent", 100):
+        found.append("budgets:min_metric_coverage_percent")
     return found
 
 
@@ -450,20 +468,29 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         production = sum(case.source in _PRODUCTION for case in evidence.cases.values())
         share = Fraction(production * 100, total) if total else Fraction(0)
         rules.append({"id": "production_share_percent", "passed": bool(total) and share >= policy.min_production_share_percent, "actual": round(float(share), 4) if total else None, "required": policy.min_production_share_percent})
+    coverage = (policy.budgets or {}).get("min_metric_coverage_percent", 100)
     for name, limit in sorted((policy.budgets or {}).items()):
+        if name not in BUDGETS:
+            continue
         metric = BUDGETS[name]
         missing_metric = sorted(case_id for case_id, case in evidence.cases.items() if metric not in (case.metrics or {}))
-        if missing_metric:
+        measured = total - len(missing_metric)
+        if missing_metric and (not measured or Fraction(measured * 100, total) < coverage):
+            needed = "on every case" if coverage == 100 else f"on at least {coverage}% of cases"
             raise InputError(
-                f"policy.budgets.{name} needs metrics.{metric} on every case; {len(missing_metric)} of {total} "
-                f"lack it, e.g. {', '.join(missing_metric[:5])}. Record it on every case or remove the budget."
+                f"policy.budgets.{name} needs metrics.{metric} {needed}; {len(missing_metric)} of {total} "
+                f"lack it, e.g. {', '.join(missing_metric[:5])}. Record it, lower "
+                "budgets.min_metric_coverage_percent, or remove the budget."
             )
-        values = sorted(case.metrics[metric] for case in evidence.cases.values())
+        values = sorted(case.metrics[metric] for case in evidence.cases.values() if metric in (case.metrics or {}))
         if name == "p95_latency_ms":
             actual = values[max(0, -(-95 * len(values) // 100) - 1)] if values else None  # nearest-rank p95
         else:
             actual = sum(values) / len(values) if values else None
-        rules.append({"id": f"budget:{name}", "passed": actual is not None and actual <= limit, "actual": round(float(actual), 4) if actual is not None else None, "required": float(limit) if limit.denominator != 1 else int(limit)})
+        rule = {"id": f"budget:{name}", "passed": actual is not None and actual <= limit, "actual": round(float(actual), 4) if actual is not None else None, "required": float(limit) if limit.denominator != 1 else int(limit)}
+        if missing_metric:
+            rule["measured_cases"] = measured  # present only when some cases lack the metric
+        rules.append(rule)
     if human is not None:
         config = policy.human_baseline
         shared = sorted(human.cases.keys() & evidence.cases.keys())

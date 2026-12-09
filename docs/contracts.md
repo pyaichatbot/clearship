@@ -179,7 +179,7 @@ change that is not provably as strict as before:
 
 | Entry | Meaning |
 | --- | --- |
-| `schema_version`, `dataset` | Downgraded schema or renamed dataset. |
+| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset unless both policies lock the same `case_ids`. |
 | `min_cases`, `min_pass_percent`, `min_trials` | Lower value. |
 | `critical_cases:<id>` | Removed critical case. |
 | `case_ids` | Removed or changed case lock. |
@@ -300,8 +300,9 @@ Policy:
 required_stage = "shadow"              # block unless evidence.stage matches
 min_production_share_percent = 60      # cases with source production-snapshot or shadow
 [budgets]
-p95_latency_ms = 4000                  # nearest-rank p95 over every case
-cost_per_case_usd = 0.05               # mean cost over every case
+p95_latency_ms = 4000                  # nearest-rank p95 over measured cases
+cost_per_case_usd = 0.05               # mean cost over measured cases
+min_metric_coverage_percent = 90       # optional, default 100: share of cases that must record each metric
 [human_baseline]                       # needs --human-baseline
 evaluator = "ops-review-2026-q1"       # optional: who graded the current process
 max_drop_percent = 0                   # candidate may trail the current process by this much
@@ -317,12 +318,13 @@ revision. The comparison uses only case IDs present in both files.
 | --- | --- |
 | `required_stage` | Evidence has no `stage` or a different one. Offline-only evidence is refused promotion when the policy requires `shadow`. |
 | `production_share_percent` | The share of production-sourced cases is below the minimum. A case without `source` counts as not production. |
-| `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. A budget with any case missing its metric is an input error. |
+| `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. Fewer cases recording the metric than `min_metric_coverage_percent` (default 100) is an input error. When some cases lack the metric, the rule adds `measured_cases`. |
 | `human_baseline` | Fewer than `min_shared_cases` cases are shared, or the candidate's unweighted pass rate on the shared cases is below the current process's rate minus `max_drop_percent`. `case_ids` lists cases the current process passed and the candidate failed. A missing, mismatched-dataset or wrong-evaluator baseline file is an input error. |
 
 Comparisons are exact. The moving-bar guard treats a removed `required_stage`,
-a lower share, a removed or weaker `[human_baseline]`, and a removed or raised
-budget as loosenings. The report adds `human_baseline_evidence_sha256`.
+a lower share, a removed or weaker `[human_baseline]`, a removed or raised
+budget, and a lower `min_metric_coverage_percent` as loosenings. Held-out and
+human-baseline pass rates count each case once, without severity weights. The report adds `human_baseline_evidence_sha256`.
 
 ### Planned
 

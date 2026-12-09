@@ -64,6 +64,8 @@ def _markdown(report):
         if "required" in rule:
             if "actual" in rule:
                 detail = f"actual {rule['actual']}, required {rule['required']}"
+                if "measured_cases" in rule:
+                    detail += f", {rule['measured_cases']} cases measured"
             else:
                 suffix = f" for {detail}" if detail else ""
                 detail = f"requires {rule['required']} trials{suffix}"
@@ -130,6 +132,24 @@ def _doctor(args):
 def _adapt(args):
     try:
         row_options = ("id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field")
+        if args.mapping is not None:
+            if args.tool != "rows":
+                raise InputError("--mapping applies only to rows")
+            try:
+                mapping = tomllib.loads(args.mapping.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError as error:
+                raise InputError(f"mapping is not valid TOML: {error}") from None
+            unknown = mapping.keys() - set(row_options) - {"tool"}
+            if unknown:
+                raise InputError(f"mapping may contain only tool, {', '.join(row_options)}; unknown: {', '.join(sorted(unknown))}")
+            for name in row_options:
+                value = mapping.get(name)
+                if value is not None and getattr(args, name) is None:
+                    if name == "min_score" and type(value) in (int, float):
+                        value = str(value)
+                    if not isinstance(value, str):
+                        raise InputError(f"mapping.{name} must be a string")
+                    setattr(args, name, value)
         if args.tool != "rows" and any(getattr(args, name) is not None for name in row_options):
             raise InputError("--id-field and the other row options apply only to rows")
         if args.tool == "rows":
@@ -252,6 +272,7 @@ def main(argv=None):
     adapt.add_argument("--min-score", help="rows: a score at or above this passes")
     adapt.add_argument("--severity-field", help="rows: optional severity field")
     adapt.add_argument("--slices-field", help="rows: optional slices field (list, or ';'-separated in CSV)")
+    adapt.add_argument("--mapping", type=Path, help="rows: TOML file with the field options above; flags override it")
     doctor = subcommands.add_parser("doctor", help="check the installation and, optionally, your inputs")
     doctor.add_argument("--policy", type=Path)
     doctor.add_argument("--evidence", type=Path)

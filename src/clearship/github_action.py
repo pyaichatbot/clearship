@@ -201,7 +201,7 @@ def _render_report(report):
         if evidence_v2 and rule_id.startswith("slice:"):
             allowed = {"id", "passed", "actual", "required", "total_cases", "min_cases", "failed_case_ids"}
         if evidence_v2 and rule_id in ("budget:p95_latency_ms", "budget:cost_per_case_usd"):
-            allowed = {"id", "passed", "actual", "required"}
+            allowed = {"id", "passed", "actual", "required"} | ({"measured_cases"} & rule.keys())
         if rule_id == "policy_change" and "approved_by" in rule:
             allowed = _RULE_SHAPES["policy_change"] | {"approved_by"}
         if allowed is None or rule.keys() != allowed:
@@ -232,6 +232,10 @@ def _render_report(report):
             else:
                 actual, required = _rule_numbers(rule, allow_none=rule_id != "minimum_cases" and rule_id != "held_out_minimum_cases")
                 detail = f"actual {actual}, required {required}"
+                if "measured_cases" in rule:
+                    if type(rule["measured_cases"]) is not int or rule["measured_cases"] < 1:
+                        raise PublishError("decision report contains invalid rule thresholds")
+                    detail += f", {rule['measured_cases']} cases measured"
         elif evidence_v2 and rule_id == "human_baseline":
             actual, required = rule.get("actual"), rule.get("required")
             if any(not (value is None or type(value) in (int, float) and math.isfinite(value)) for value in (actual, required)):

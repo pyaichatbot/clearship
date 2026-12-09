@@ -121,6 +121,23 @@ class RowsAndDoctorTests(unittest.TestCase):
                            "--evaluator", "tool-v1", "--output", str(output), *options])
         return status, json.loads(output.read_text())["cases"] if status == 0 else None
 
+    def test_mapping_file_fills_row_options_and_flags_override_it(self):
+        csv_text = "case,score,ok\na,0.9,false\nb,0.4,true\n"
+        mapping = self.directory / "mapping.toml"
+        mapping.write_text('tool = "x 1"\nid_field = "case"\nscore_field = "score"\nmin_score = 0.5\n')
+        status, cases = self.adapt("rows.csv", csv_text, "--mapping", str(mapping))
+        self.assertEqual(status, 0)
+        self.assertEqual([(case["id"], case["trials"]) for case in cases], [("a", [True]), ("b", [False])])
+        status, cases = self.adapt("rows.csv", csv_text, "--mapping", str(mapping), "--min-score", "0.95")
+        self.assertEqual([case["trials"] for case in cases], [[False], [False]])
+        mapping.write_text('id_feild = "case"\n')
+        self.assertEqual(self.adapt("rows.csv", csv_text, "--mapping", str(mapping))[0], 2)
+
+    def test_mapping_template_is_a_valid_mapping(self):
+        import tomllib
+        template = tomllib.loads((Path(__file__).parent.parent / "examples/mappings/template.toml").read_text())
+        self.assertLessEqual(template.keys(), {"tool", "id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field"})
+
     def test_jsonl_score_threshold_and_nested_fields(self):
         lines = [
             {"input": {"id": "a"}, "scores": {"faithfulness": 0.9}, "tier": "critical"},
@@ -162,3 +179,22 @@ class RowsAndDoctorTests(unittest.TestCase):
             self.assertEqual(main(["doctor", "--policy", str(example / "agent-release.toml"), "--evidence", str(v2 / "passing.json"),
                                    "--candidate", "fixture-revision"]), 2)
         self.assertIn("FAIL policy and evidence: evidence dataset does not match", out.getvalue())
+
+
+class RecipeTests(unittest.TestCase):
+    def test_every_recipe_converts_its_sample_export(self):
+        """examples/mappings/<tool>.toml needs tests/fixtures/mappings/<tool>.<csv|json|jsonl>."""
+        import contextlib
+        import io
+        root = Path(__file__).parent.parent
+        for recipe in sorted((root / "examples/mappings").glob("*.toml")):
+            if recipe.stem == "template":
+                continue
+            samples = [path for path in (root / "tests/fixtures/mappings").glob(recipe.stem + ".*")]
+            self.assertEqual(len(samples), 1, f"{recipe.name} needs exactly one sample export")
+            with tempfile.TemporaryDirectory() as work, contextlib.redirect_stderr(io.StringIO()):
+                output = Path(work) / "evidence.json"
+                status = main(["adapt", "rows", "--input", str(samples[0]), "--mapping", str(recipe), "--candidate", "r",
+                               "--dataset", "d", "--evaluator", recipe.stem, "--output", str(output)])
+                self.assertEqual(status, 0, recipe.name)
+                self.assertTrue(json.loads(output.read_text())["cases"], recipe.name)

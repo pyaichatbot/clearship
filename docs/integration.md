@@ -23,9 +23,12 @@ Edge cases to know before you enforce:
   a label such as `policy-change`, write `approval.json` from the approver's
   login, and pass it as `policy-approval`. Turn on "Prevent self-review" for
   teams; leave it off only when one person owns the project.
-- **Partial telemetry.** A budget needs its metric on every case, or the check
-  exits 2 and says how many cases lack it. Leave the budget out until every
-  case records the metric.
+- **Partial telemetry.** By default a budget needs its metric on every case.
+  Set `min_metric_coverage_percent` in `[budgets]` (for example 90) to measure
+  the cases that have it; below that share the check exits 2 and says how many
+  cases lack it.
+- **New dataset version.** Renaming `dataset` needs approval unless the policy
+  locks `case_ids` and the list is unchanged.
 - **Cost of repeated trials.** `min_trials` above 1 multiplies eval cost. Keep
   it at 1 and list only the cases that must not be flaky in `critical_cases`;
   raise it when you can afford it.
@@ -108,31 +111,54 @@ or convert with `inspect log convert --to json --output-dir <dir>`.
 
 ### Any other tool: result rows
 
-Most eval tools and platforms can export results as rows: DeepEval, Ragas,
-Langfuse, Braintrust, LangSmith, Arize Phoenix, Opik, MLflow, Weave, TruLens,
-Giskard, garak and others. `clearship adapt rows` maps such an export by
-field name. It reads a `.json` array, `.jsonl` or `.csv` file.
+Many eval tools and platforms can export results as rows in CSV, JSON or
+JSONL. `clearship adapt rows` maps such an export by field name, so you do not
+need a Clearship adapter for your tool. Copy the
+[mapping template](../examples/mappings/template.toml), fill in your export's
+field names, and run:
+
+```sh
+clearship adapt rows --input results.csv --mapping my-tool.toml \
+  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator my-tool-1.2 --output evidence.json
+```
+
+The same options work as flags, and a flag overrides the mapping file:
 
 ```sh
 # boolean result per row
 clearship adapt rows --input results.jsonl --id-field test_id --pass-field success \
-  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator deepeval-v1 --output evidence.json
+  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator my-tool-1.2 --output evidence.json
 
 # numeric score per row
-clearship adapt rows --input ragas.csv --id-field case_id --score-field faithfulness --min-score 0.8 \
-  --candidate "$EVALUATED_REVISION" --dataset rag-v2 --evaluator ragas-v1 --output evidence.json
+clearship adapt rows --input scores.csv --id-field case_id --score-field faithfulness --min-score 0.8 \
+  --candidate "$EVALUATED_REVISION" --dataset rag-v2 --evaluator my-tool-1.2 --output evidence.json
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--id-field` | Required. Stable case ID; use dots for nested JSON fields, such as `input.id`. |
-| `--pass-field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
-| `--score-field` with `--min-score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
-| `--severity-field`, `--slices-field` | Optional labels. CSV slices are `;`-separated. |
+| `id_field` | Required. Stable case ID; use dots for nested JSON fields, such as `input.id`. |
+| `pass_field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
+| `score_field` with `min_score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
+| `severity_field`, `slices_field` | Optional labels. CSV slices are `;`-separated. Without a severity column, set `default_severity` in the policy. |
 
-Rows with the same ID become trials of one case. Field names depend on how you
-export from each tool; the names above are examples. Export one candidate per
-file. The adapter does not call any tool's API.
+Rows with the same ID become trials of one case. Export one candidate per
+file. The adapter does not call any tool's API. Only promptfoo and Inspect AI
+have been checked against real runs; field names for other tools depend on how
+you export them.
+
+#### Share a recipe for your tool
+
+A recipe is a filled-in mapping that other users of the same tool can reuse.
+To contribute one, open a pull request that adds:
+
+1. `examples/mappings/<tool>.toml`, with `tool` set to the tool name and the
+   version you exported from;
+2. `tests/fixtures/mappings/<tool>.csv` (or `.json`, `.jsonl`): a small export
+   from that version with real field names and made-up values.
+
+The test suite converts every recipe's sample, so a recipe ships only with an
+export that it reads. To ask for a recipe, open an issue with the
+"Adapter recipe" template and attach a redacted sample export.
 
 ## GitHub Actions
 
