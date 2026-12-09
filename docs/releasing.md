@@ -1,7 +1,10 @@
 # Prepare a Clearship release
 
-This checklist prepares v0.2 for maintainer review. It does not publish a
-package, create a tag, or list the Action on the Marketplace.
+This checklist prepared v0.2. v0.2.0 was published on 2026-12-09 as a
+[GitHub release](https://github.com/pyaichatbot/clearship/releases/tag/v0.2.0)
+at `2787ff2bca6313976f366bafa41470dcdd80fca5` and listed on the
+[GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
+Reuse the checklist for later releases.
 
 ## Review the candidate
 
@@ -43,7 +46,8 @@ sha256sum dist/clearship-0.2.0-py3-none-any.whl
 | Strict MkDocs build | `./scripts/build-docs.sh` passes in strict mode with the pinned `docs/requirements.txt` toolchain. |
 | Live GitHub PR | Passed on [clearship-demo](https://github.com/pyaichatbot/clearship-demo): PR #1 blocked (merge state BLOCKED, comment edited in place), PR #2 passed (CLEAN). First run with the two-workflow reference at `71fe43e`; rerun with the one-step gate Action and `publish` sub-action at `442cba7`. |
 | Live GitLab MR | Passed on self-managed GitLab CE 19.6.3 (Docker, Free tier): component `clearship-check@0.2.0` lints valid; MR !1 failed with exit 1 and "Pipelines must succeed" refused the merge; MR !2 passed and was mergeable. Wheel via read-only runner mount. |
-| GitHub Marketplace, enterprise GitLab tiers, merged-results pipelines | Pending maintainer publication and a Premium or Ultimate instance. |
+| GitHub Marketplace | Listed as "Clearship release gate" from the v0.2.0 release. |
+| Enterprise GitLab tiers, merged-results pipelines | Pending a Premium or Ultimate instance. |
 
 A local review-candidate wheel was built with setuptools 84.2.1 and
 `SOURCE_DATE_EPOCH=1796774400`. Its recorded checksum is:
@@ -59,7 +63,7 @@ from the frozen reviewed revision and verify its checksum again before release.
 | --- | --- | --- |
 | GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Verified on pyaichatbot/clearship-demo PRs #1 and #2. |
 | GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Verified on self-managed GitLab CE 19.6.3 (Free). Enterprise tiers and merged-results pipelines pending. |
-| GitHub Marketplace listing | Marketplace submission review and published listing URL. | Not submitted. |
+| GitHub Marketplace listing | Marketplace submission review and published listing URL. | Listed: https://github.com/marketplace/actions/clearship-release-gate |
 | PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Name-reservation placeholder 0.0.1 only; no functional release. |
 
 The examples use placeholders for the reviewed Action SHA, Clearship source

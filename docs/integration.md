@@ -88,8 +88,8 @@ cp examples/consumers/github/.github/workflows/*.yml /path/to/consumer/.github/w
 cp -R examples/merchant-onboarding /path/to/consumer/examples/
 ```
 
-The Action has no Marketplace release yet; reference a reviewed full commit
-SHA. Keep the publishing workflow on the repository's protected default branch.
+The Action is released as [v0.2.0](https://github.com/pyaichatbot/clearship/releases/tag/v0.2.0)
+at commit `2787ff2bca6313976f366bafa41470dcdd80fca5`; pin that full SHA. Keep the publishing workflow on the repository's protected default branch.
 Never check out or execute pull-request code in the
 `workflow_run` job. The consuming repository controls the upstream gate
 workflow. Protect that configuration and the policy for central enforcement.
@@ -175,7 +175,7 @@ Provider references: [CI/CD components](https://docs.gitlab.com/ci/components/),
 | Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
 | GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
 | GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
-| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | PyPI holds a name-reservation placeholder only (0.0.1), with no functional release. No Marketplace listing is implied by these examples. |
+| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | PyPI holds a name-reservation placeholder only (0.0.1), with no functional release. The Action is on the GitHub Marketplace as of v0.2.0. |
 
 ## Move from report to enforcement
 

@@ -61,9 +61,10 @@ controlled by the appropriate maintainers.
 
 Read the [integration guide](docs/integration.md), [architecture](docs/architecture.md),
 [roadmap to v1.0](docs/roadmap.md), and [v0.2 release preparation](docs/releasing.md).
-The GitHub Action, GitLab component, and provider examples are in maintainer
-review. PyPI holds a name-reservation placeholder (0.0.1) only, and no
-functional package release or Marketplace listing has been made.
+v0.2.0 is released and listed on the
+[GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
+PyPI holds a name-reservation placeholder (0.0.1) only; a functional PyPI
+release will follow.
 The gate has blocked and passed real changes on
 [GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
 self-managed GitLab CE 19.6.3 instance. Enterprise GitLab tiers and
