@@ -189,7 +189,7 @@ def main(argv=None):
     check_manifest.add_argument("--manifest", type=Path, required=True)
     check_manifest.add_argument("--root", type=Path, default=Path("."), help="directory manifest paths are relative to")
     check_manifest.add_argument("--artifact-digest", help="sha256:<hex> of the artifact about to be deployed")
-    check_manifest.add_argument("--model-id", help="model ID the deployment will actually call")
+    check_manifest.add_argument("--model-id", required=True, help="model ID the deployment will actually call")
     args = parser.parse_args(argv)
     if args.command == "adapt":
         return _adapt(args)

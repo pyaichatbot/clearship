@@ -110,7 +110,7 @@ def _file_entry(value, field, with_path=True):
         raise InputError(f"manifest {field} must contain {' and '.join(sorted(keys))}")
 
 
-def verify(manifest, root: Path, artifact_sha256=None, model_id=None):
+def verify(manifest, root: Path, artifact_sha256, model_id):
     """Return the sorted list of failed checks; an empty list means verified."""
     if not isinstance(manifest, dict) or manifest.get("schema_version") != SCHEMA_VERSION or type(manifest.get("schema_version")) is not int:
         raise InputError("manifest must use schema_version 1")
@@ -135,13 +135,15 @@ def verify(manifest, root: Path, artifact_sha256=None, model_id=None):
         if digest_path(root / entry["path"]) != entry["sha256"]:
             failures.append(field)
 
+    if "path" not in artifact and artifact_sha256 is None:
+        raise InputError("the manifest records only an artifact digest; pass --artifact-digest for the artifact being deployed")
     if "path" in artifact:
         check("artifact", artifact)
     if artifact_sha256 is not None and artifact_sha256 != artifact["sha256"]:
         failures.append("artifact")
     for name, entry in sorted(behavior["files"].items()):
         check(f"behavior:{name}", entry)
-    if model_id is not None and model_id != behavior["model_id"]:
+    if model_id != behavior["model_id"]:
         failures.append("model_id")
     for field in ("policy", "evidence", "report"):
         check(field, manifest[field])

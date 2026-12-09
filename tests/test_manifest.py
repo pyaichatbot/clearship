@@ -48,11 +48,15 @@ class ManifestTests(unittest.TestCase):
         )
 
     def verify(self, *extra):
+        if "--model-id" not in extra:
+            extra += ("--model-id", "model-2026-01")
         status, out = self.cli("manifest", "verify", "--manifest", "manifest.json", *extra)
         return status, json.loads(out) if out else None
 
-    def test_untouched_release_verifies(self):
+    def test_untouched_release_verifies_and_model_id_is_required(self):
         self.assertEqual(self.create()[0], 0)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["manifest", "verify", "--manifest", "manifest.json"])
         status, result = self.verify("--model-id", "model-2026-01")
         self.assertEqual((status, result["failures"]), (0, []))
 
@@ -83,8 +87,10 @@ class ManifestTests(unittest.TestCase):
             "--model-id", "m", "--policy", "policy.toml", "--evidence", "passing.json", "--report", "report.json",
             "--decision-owner", "o", "--tech-lead", "t", "--sme-lead", "s", "--rollback-trigger", "r",
             "--rollout-mode", "full", "--output", "manifest.json")[0], 0)
-        self.assertEqual(self.verify("--artifact-digest", digest)[0], 0)
-        self.assertEqual(self.verify("--artifact-digest", "sha256:" + "b" * 64)[1]["failures"], ["artifact"])
+        self.assertEqual(self.verify("--artifact-digest", digest, "--model-id", "m")[0], 0)
+        # a digest-only manifest cannot verify without the digest being deployed
+        self.assertEqual(self.verify("--model-id", "m")[0], 2)
+        self.assertEqual(self.verify("--artifact-digest", "sha256:" + "b" * 64, "--model-id", "m")[1]["failures"], ["artifact"])
 
     def test_blocked_report_or_mismatched_policy_cannot_be_released(self):
         report = json.loads(Path("report.json").read_text())
