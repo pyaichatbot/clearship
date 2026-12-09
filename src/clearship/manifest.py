@@ -132,7 +132,10 @@ def verify(manifest, root: Path, artifact_sha256, model_id):
     failures = []
 
     def check(field, entry):
-        if digest_path(root / entry["path"]) != entry["sha256"]:
+        try:
+            if digest_path(root / entry["path"]) != entry["sha256"]:
+                failures.append(field)
+        except (InputError, OSError):  # a deleted, replaced-by-symlink or unreadable file is a failed check
             failures.append(field)
 
     if "path" not in artifact and artifact_sha256 is None:
@@ -147,7 +150,10 @@ def verify(manifest, root: Path, artifact_sha256, model_id):
         failures.append("model_id")
     for field in ("policy", "evidence", "report"):
         check(field, manifest[field])
-    report = json.loads((root / manifest["report"]["path"]).read_bytes())
+    try:
+        report = json.loads((root / manifest["report"]["path"]).read_bytes())
+    except (OSError, ValueError, RecursionError):
+        report = None
     if not isinstance(report, dict) or report.get("decision") != "pass" or report.get("candidate") != manifest["candidate"]:
         failures.append("report_decision")
     elif any(report.get(f"{field}_sha256") != manifest[field]["sha256"] for field in ("policy", "evidence")):

@@ -100,12 +100,21 @@ class ManifestTests(unittest.TestCase):
         Path("policy.toml").write_text(Path("policy.toml").read_text() + "\n")
         self.assertEqual(self.create()[0], 2)
 
-    def test_malformed_manifest_or_missing_file_is_an_input_error(self):
+    def test_malformed_manifest_is_an_input_error(self):
         Path("manifest.json").write_text('{"schema_version": 2}')
         self.assertEqual(self.verify()[0], 2)
+        Path("manifest.json").write_text("not json")
+        self.assertEqual(self.verify()[0], 2)
+
+    def test_deleted_symlinked_or_unparsable_files_fail_verification(self):
         self.assertEqual(self.create()[0], 0)
         Path("tools.json").unlink()
-        self.assertEqual(self.verify()[0], 2)
+        Path("prompts/system.md").unlink()
+        os.symlink("app.whl", "prompts/system.md")
+        Path("report.json").write_text("not json")
+        status, out = self.verify()
+        self.assertEqual(status, 1)
+        self.assertEqual(out["failures"], ["behavior:prompt", "behavior:tools", "report", "report_decision"])
 
 
 if __name__ == "__main__":

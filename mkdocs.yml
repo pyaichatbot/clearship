@@ -43,6 +43,7 @@ nav:
   - Get started:
       - Integrate Clearship: integration.md
       - Input and output contracts: contracts.md
+      - Add a preset for your eval tool: presets.md
   - Design:
       - Architecture: architecture.md
       - How it maps to the FDE process: article-coverage.md

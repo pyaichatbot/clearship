@@ -111,18 +111,9 @@ or convert with `inspect log convert --to json --output-dir <dir>`.
 
 ### Any other tool: result rows
 
-Many eval tools and platforms can export results as rows in CSV, JSON or
-JSONL. `clearship adapt rows` maps such an export by field name, so you do not
-need a Clearship adapter for your tool. Copy the
-[mapping template](../examples/mappings/template.toml), fill in your export's
-field names, and run:
-
-```sh
-clearship adapt rows --input results.csv --mapping my-tool.toml \
-  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator my-tool-1.2 --output evidence.json
-```
-
-The same options work as flags, and a flag overrides the mapping file:
+If your eval tool can export one row per result as a `.json` array, `.jsonl`
+or `.csv` file, `clearship adapt rows` maps it by field name, so you do not
+need a Clearship adapter for that tool.
 
 ```sh
 # boolean result per row
@@ -136,29 +127,21 @@ clearship adapt rows --input scores.csv --id-field case_id --score-field faithfu
 
 | Option | Meaning |
 | --- | --- |
-| `id_field` | Required. Stable case ID; use dots for nested JSON fields, such as `input.id`. |
-| `pass_field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
-| `score_field` with `min_score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
-| `severity_field`, `slices_field` | Optional labels. CSV slices are `;`-separated. Without a severity column, set `default_severity` in the policy. |
+| `--id-field` | Required. Stable case ID; use dots for nested JSON fields, such as `input.id`. |
+| `--pass-field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
+| `--score-field` with `--min-score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
+| `--severity-field`, `--slices-field` | Optional labels. CSV slices are `;`-separated. Without a severity column, set `default_severity` in the policy. |
+| `--mapping file.toml` | Read the options above from your own field map, copied from the [template](../examples/mappings/template.toml). |
+| `--preset <name>` | Read them from a field map that ships with Clearship. No tool presets ship yet; see [Add a preset for your eval tool](presets.md). |
 
-Rows with the same ID become trials of one case. Export one candidate per
+`--mapping` and `--preset` are mutually exclusive. A flag given on the command
+line overrides the same option in either file. An unknown preset name exits 2
+and lists the presets that ship.
+
+Rows with the same ID become trials of one case. The field names above are
+examples; use the names in your export. Export one candidate per
 file. The adapter does not call any tool's API. Only promptfoo and Inspect AI
-have been checked against real runs; field names for other tools depend on how
-you export them.
-
-#### Share a recipe for your tool
-
-A recipe is a filled-in mapping that other users of the same tool can reuse.
-To contribute one, open a pull request that adds:
-
-1. `examples/mappings/<tool>.toml`, with `tool` set to the tool name and the
-   version you exported from;
-2. `tests/fixtures/mappings/<tool>.csv` (or `.json`, `.jsonl`): a small export
-   from that version with real field names and made-up values.
-
-The test suite converts every recipe's sample, so a recipe ships only with an
-export that it reads. To ask for a recipe, open an issue with the
-"Adapter recipe" template and attach a redacted sample export.
+have been checked against real runs.
 
 ## GitHub Actions
 

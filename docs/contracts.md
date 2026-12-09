@@ -179,11 +179,11 @@ change that is not provably as strict as before:
 
 | Entry | Meaning |
 | --- | --- |
-| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset unless both policies lock the same `case_ids`. |
+| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset unless both policies lock the same case list (`case_ids` or `case_manifest_sha256`). |
 | `min_cases`, `min_pass_percent`, `min_trials` | Lower value. |
 | `critical_cases:<id>` | Removed critical case. |
 | `case_ids` | Removed or changed case lock. |
-| `severity:<tier>` | Any weight change, added or removed tier, or lowered or removed tier threshold. |
+| `severity:<tier>` | Any weight change (a higher weight can raise the weighted pass rate too), added or removed tier, or lowered or removed tier threshold. |
 | `default_severity` | Added, removed or changed. |
 | `slices:<name>` | Removed slice, or lower `min_cases` or `min_pass_percent`. |
 | `held_out` | Removed suite, changed dataset or evaluator, lower threshold, or larger gap limit. |
@@ -196,7 +196,10 @@ accepts these exact policy bytes:
 ```
 
 A matching approval passes the rule and records `approved_by`. An approval for
-other bytes leaves the block in place. A malformed approval, or an approval
+other bytes leaves the block in place, so any later edit to an approved file
+needs either no approval (it is not looser than `--approved-policy`) or a new
+one. Once a loosened policy is approved and merged, it becomes the protected
+copy that later changes are compared against. A malformed approval, or an approval
 without `--approved-policy`, is an input error (exit 2). The report adds
 `approved_policy_sha256`. Read the approved policy from a protected revision
 and produce the approval in a protected job or environment; the file does not
@@ -276,8 +279,8 @@ error. It prints `verified`, the sorted `failures` and the
 | Exit | Meaning |
 | --- | --- |
 | 0 | Every digest matches and the owners, rollback trigger and rollout mode are present. |
-| 1 | Verification failed. `failures` names each check: `artifact`, `behavior:<name>`, `model_id`, `policy`, `evidence`, `report`, `report_decision`, `report_bindings`, `decision_owner`, `operating_owners`, `rollback_trigger`, `rollout_mode`. |
-| 2 | The manifest is malformed or a referenced file cannot be read. |
+| 1 | Verification failed. `failures` names each check: `artifact`, `behavior:<name>`, `model_id`, `policy`, `evidence`, `report`, `report_decision`, `report_bindings`, `decision_owner`, `operating_owners`, `rollback_trigger`, `rollout_mode`. A referenced file that is missing, replaced by a symbolic link or unreadable fails its check, and a report that is not valid JSON fails `report_decision`. |
+| 2 | Bad input: the manifest itself is missing, not JSON or malformed, or a flag is invalid (for example a malformed `--artifact-digest`, or no `--artifact-digest` when the manifest records only a digest). |
 
 The manifest identifies content. Store it with the release artifact in a
 protected location and authenticate who produced it through your pipeline.
