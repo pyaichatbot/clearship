@@ -15,6 +15,12 @@ def load(name):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_version_matches_package_metadata(self):
+        import tomllib
+        import clearship
+        project = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())["project"]
+        self.assertEqual(clearship.__version__, project["version"])
+
     def test_both_tools_map_repeats_to_trials_and_keep_explicit_labels(self):
         promptfoo = adapters.promptfoo(load("promptfoo.json"), "e612345", "ds-v2", "promptfoo-v1")
         inspect = adapters.inspect(load("inspect.json"), "e612345", "ds-v2", "inspect-v1")
@@ -35,6 +41,10 @@ class AdapterTests(unittest.TestCase):
         data = load("promptfoo.json")
         data["results"]["results"][3]["provider"]["id"] = "other"
         with self.assertRaisesRegex(InputError, "mixes providers"):
+            adapters.promptfoo(data, "e612345", "ds-v2", "promptfoo-v1")
+        data = load("promptfoo.json")
+        data["results"]["results"][3]["promptIdx"] = 1
+        with self.assertRaisesRegex(InputError, "mixes providers or prompts"):
             adapters.promptfoo(data, "e612345", "ds-v2", "promptfoo-v1")
         data = load("promptfoo.json")
         data["results"]["results"][3]["testCase"]["metadata"]["severity"] = "critical"
