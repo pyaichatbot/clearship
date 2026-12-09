@@ -1,0 +1,27 @@
+name: Publish Clearship decision
+on:
+  workflow_run:
+    workflows: [Clearship Gate]
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+concurrency:
+  group: clearship-pr-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.name == 'Clearship Gate' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Replace the placeholder with the full reviewed commit SHA before use.
+      # After maintainer publication, consumers may pin pyaichatbot/clearship@v0.
+      - uses: pyaichatbot/clearship@<reviewed-action-commit>
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          workflow-name: Clearship Gate
+          artifact-name: clearship-decision-${{ github.event.workflow_run.run_attempt }}

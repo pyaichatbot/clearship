@@ -49,5 +49,6 @@ nav:
       - Roadmap to v1.0: roadmap.md
   - Operate:
       - Observability and troubleshooting: operations.md
+      - Prepare a release: releasing.md
   - Contribute:
       - Delivery workflow: delivery-workflow.md

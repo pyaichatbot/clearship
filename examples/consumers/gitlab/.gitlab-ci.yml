@@ -1,0 +1,41 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - when: never
+
+stages: [prepare, test]
+
+prepare-fixture:
+  stage: prepare
+  image: python:3.11.18-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+  script:
+    # Repo-owned sample policy and fixture; this does not model centrally
+    # protected policy. Only the fixture producer runs, never candidate code.
+    - |
+      python - <<'PY'
+      import json, os
+      from pathlib import Path
+      source = Path("examples/merchant-onboarding/candidate-fixture.json")
+      evidence = json.loads(source.read_text())
+      evidence["candidate"] = os.environ["CI_COMMIT_SHA"]
+      Path("evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+      PY
+    - cp examples/merchant-onboarding/agent-release.toml agent-release.toml
+  artifacts:
+    paths:
+      - agent-release.toml
+      - evidence.json
+    expire_in: 3 days
+
+include:
+  # Replace <namespace> and <protected-ref> for the self-managed instance.
+  - component: "$CI_SERVER_FQDN/<namespace>/clearship/clearship-check@<protected-ref>"
+    inputs:
+      job_name: clearship-check
+      stage: test
+      wheel_path: "$CLEARSHIP_WHEEL_PATH"
+      policy_path: agent-release.toml
+      evidence_path: evidence.json
+      needs:
+        - job: prepare-fixture
+          artifacts: true

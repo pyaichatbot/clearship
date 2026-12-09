@@ -1,0 +1,186 @@
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+import urllib.request
+from pathlib import Path
+from unittest.mock import patch
+
+from clearship.github_action import MARKER, PublishError, _SafeRedirect, publish
+
+SHA = "a" * 40
+REPOSITORY = "owner/repo"
+
+
+def make_report(decision="pass", candidate=SHA):
+    return {
+        "schema_version": 1,
+        "decision": decision,
+        "candidate": candidate,
+        "dataset": "demo-v1",
+        "evaluator": "eval-v1",
+        "total_cases": 1,
+        "passed_cases": 1 if decision == "pass" else 0,
+        "rules": [
+            {"id": "minimum_cases", "passed": True, "actual": 1, "required": 1},
+            {"id": "minimum_pass_percent", "passed": decision == "pass", "actual": 100 if decision == "pass" else 0, "required": 95},
+            {"id": "critical_coverage", "passed": True, "case_ids": []},
+            {"id": "critical_failures", "passed": decision == "pass", "case_ids": [] if decision == "pass" else ["critical-case"]},
+        ],
+        "failed_case_ids": [] if decision == "pass" else ["critical-case"],
+        "policy_sha256": "1" * 64,
+        "evidence_sha256": "2" * 64,
+    }
+
+
+def archive(report=None, extra=None):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as zipped:
+        zipped.writestr("clearship-report.json", json.dumps(report or make_report()))
+        if extra:
+            zipped.writestr("unexpected.txt", "untrusted")
+    return stream.getvalue()
+
+
+class FakeGitHub:
+    archive = archive()
+    comments = []
+    head_sha = SHA
+    calls = []
+
+    def __init__(self, token, repository, api_url=None):
+        self.calls = []
+        type(self).calls = self.calls
+
+    def artifact_bytes(self, run_id, artifact_name):
+        self.calls.append(("ARTIFACT", run_id, artifact_name))
+        return type(self).archive
+
+    def request(self, method, path, payload=None):
+        self.calls.append((method, path, payload))
+        if "/pulls/" in path:
+            return 200, {"state": "open", "head": {"sha": type(self).head_sha}}
+        if "/comments?" in path:
+            return 200, type(self).comments
+        return 201, {"id": 101}
+
+
+class PublisherTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.event_path = Path(self.temp.name) / "event.json"
+        self.write_event()
+        FakeGitHub.archive = archive()
+        FakeGitHub.comments = []
+        FakeGitHub.head_sha = SHA
+        FakeGitHub.calls = []
+
+    def write_event(self, *, sha=SHA, conclusion="success", name="Clearship Gate", event="pull_request", association_sha=SHA):
+        payload = {"workflow_run": {
+            "id": 77,
+            "name": name,
+            "event": event,
+            "status": "completed",
+            "conclusion": conclusion,
+            "head_sha": sha,
+            "repository": {"full_name": REPOSITORY},
+            "pull_requests": [{"number": 5, "head": {"sha": association_sha}}],
+        }}
+        self.event_path.write_text(json.dumps(payload))
+
+    def run_publish(self):
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            publish("token", REPOSITORY, str(self.event_path), "decision-1", "Clearship Gate")
+
+    def test_pass_posts_sanitized_markdown_without_user_lookup(self):
+        FakeGitHub.archive = archive(extra=True)
+        # Unexpected files fail closed before publishing.
+        with self.assertRaises(PublishError):
+            self.run_publish()
+        FakeGitHub.archive = archive()
+        self.run_publish()
+        mutations = [call for call in FakeGitHub.calls if call[0] in ("POST", "PATCH")]
+        self.assertEqual(len(mutations), 1)
+        self.assertEqual(mutations[0][0], "POST")
+        self.assertTrue(mutations[0][2]["body"].startswith(MARKER))
+        self.assertFalse(any("/user" in str(call) for call in FakeGitHub.calls))
+
+    def test_block_updates_only_bot_marked_comment(self):
+        FakeGitHub.archive = archive(make_report("block"))
+        self.write_event(conclusion="failure")
+        FakeGitHub.comments = [{"id": 22, "user": {"login": "github-actions[bot]", "type": "Bot"}, "body": MARKER + "\nold"}]
+        self.run_publish()
+        mutations = [call for call in FakeGitHub.calls if call[0] in ("POST", "PATCH")]
+        self.assertEqual(mutations[0][0], "PATCH")
+        self.assertEqual(mutations[0][1], f"/repos/{REPOSITORY}/issues/comments/22")
+
+    def test_mismatched_association_fails_before_api(self):
+        self.write_event(association_sha="b" * 40)
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+        self.assertEqual(FakeGitHub.calls, [])
+
+    def test_stale_or_closed_pull_request_does_not_publish(self):
+        FakeGitHub.head_sha = "b" * 40
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+        self.assertFalse(any(call[0] in ("POST", "PATCH") for call in FakeGitHub.calls))
+
+    def test_run_status_conclusion_and_repository_are_checked_before_artifacts(self):
+        for values in (
+            {"event": "push"},
+            {"conclusion": "cancelled"},
+            {"name": "Other workflow"},
+        ):
+            with self.subTest(values=values):
+                self.write_event(**values)
+                with patch("clearship.github_action.GitHub", FakeGitHub):
+                    with self.assertRaises(PublishError):
+                        publish("token", REPOSITORY, str(self.event_path))
+                self.assertEqual(FakeGitHub.calls, [])
+                FakeGitHub.calls = []
+
+    def test_report_candidate_conclusion_and_shape_fail_closed(self):
+        bad_reports = [
+            make_report(candidate="mock-revision"),
+            {**make_report(), "unexpected": "data"},
+            {**make_report(), "rules": [{"id": "minimum_cases", "passed": True, "required": "@all"}]},
+        ]
+        for bad in bad_reports:
+            with self.subTest(bad=bad):
+                FakeGitHub.archive = archive(bad)
+                with patch("clearship.github_action.GitHub", FakeGitHub):
+                    with self.assertRaises(PublishError):
+                        publish("token", REPOSITORY, str(self.event_path))
+                self.assertFalse(any(call[0] in ("POST", "PATCH") for call in FakeGitHub.calls))
+                FakeGitHub.calls = []
+
+    def test_missing_artifact_or_malformed_api_comment_fails_closed(self):
+        FakeGitHub.archive = b"not a zip"
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+        FakeGitHub.archive = archive()
+        FakeGitHub.comments = [{"id": 1, "user": None, "body": MARKER}]
+        self.run_publish()
+        self.assertTrue(any(call[0] == "POST" for call in FakeGitHub.calls))
+        FakeGitHub.calls = []
+        FakeGitHub.comments = [None]
+        with patch("clearship.github_action.GitHub", FakeGitHub):
+            with self.assertRaises(PublishError):
+                publish("token", REPOSITORY, str(self.event_path))
+
+    def test_redirect_drops_credentials_cross_host_and_refuses_http(self):
+        redirect = _SafeRedirect()
+        request = urllib.request.Request(
+            "https://api.example.test/file",
+            headers={"Authorization": "Bearer secret", "X-GitHub-Api-Version": "2022-11-28"},
+        )
+        external = redirect.redirect_request(request, io.BytesIO(), 302, "Found", {}, "https://storage.test/object")
+        self.assertNotIn("Authorization", external.headers)
+        self.assertNotIn("X-github-api-version", external.headers)
+        self.assertIsNone(redirect.redirect_request(request, io.BytesIO(), 302, "Found", {}, "http://storage.test/object"))

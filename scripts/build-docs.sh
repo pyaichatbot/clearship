@@ -14,6 +14,8 @@ sed -e 's#](docs/#](#g' -e "s#](LICENSE)#]($repo/LICENSE)#g" \
 find .docs-build -name '*.md' -exec sed -i.bak \
     -e 's#](\.\./\.archify/#](diagrams/#g' \
     -e "s#](\.\./gitlab/#]($repo/gitlab/#g" \
+    -e "s#](\.\./templates/#]($repo/templates/#g" \
+    -e "s#](\.\./examples/#]($repo/examples/#g" \
     -e "s#](templates/#]($repo/docs/templates/#g" {} +
 find .docs-build -name '*.bak' -delete
 if [ "${1:-build}" = serve ]; then

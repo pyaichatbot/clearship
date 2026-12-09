@@ -1,6 +1,6 @@
 # Clearship
 
-[Documentation](https://pyaichatbot.github.io/clearship/) · [PyPI](https://pypi.org/project/clearship/)
+[Documentation](https://pyaichatbot.github.io/clearship/) · [v0.2 integration preview](docs/integration.md)
 
 Put the decision to ship an agent change in your existing CI. Clearship checks
 eval results against a policy and reports the exact cases that block a release.
@@ -44,9 +44,11 @@ controlled by the appropriate maintainers.
 | Enterprise | Run the same CLI from a controlled workflow with a trusted evidence producer and a protected deployment path. |
 
 Read the [integration guide](docs/integration.md), [architecture](docs/architecture.md),
-and [roadmap to v1.0](docs/roadmap.md). The initial release implements a local evidence
-check and provides starter CI configuration. Provider enforcement and protected
-deployment still need live validation.
+[roadmap to v1.0](docs/roadmap.md), and [v0.2 release preparation](docs/releasing.md).
+The GitHub Action, GitLab component, and provider examples are in maintainer
+review. No public package release or Marketplace listing has been made.
+Independent GitHub PR and enterprise GitLab MR pass/block evidence is still
+pending.
 
 Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
 Preview the documentation site with `pip install -r docs/requirements.txt` and

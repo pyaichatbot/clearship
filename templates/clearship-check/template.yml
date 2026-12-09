@@ -1,0 +1,52 @@
+spec:
+  inputs:
+    job_name:
+      default: clearship-check
+      description: Name of the Clearship gate job
+    stage:
+      default: test
+      description: Pipeline stage after the trusted evidence producer
+    image:
+      default: python:3.11.18-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
+      description: Pinned Python image available to the instance runner
+    wheel_path:
+      description: Path to a trusted wheel already available to this job
+    policy_path:
+      default: agent-release.toml
+    evidence_path:
+      default: evidence.json
+    needs:
+      type: array
+      description: Upstream jobs whose artifacts provide policy, evidence, or the wheel
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  needs: $[[ inputs.needs ]]
+  variables:
+    CLEARSHIP_WHEEL: $[[ inputs.wheel_path ]]
+    CLEARSHIP_POLICY: $[[ inputs.policy_path ]]
+    CLEARSHIP_EVIDENCE: $[[ inputs.evidence_path ]]
+  script:
+    - |
+      if [ ! -f "$CLEARSHIP_WHEEL" ]; then
+        echo "clearship: trusted wheel not found at $CLEARSHIP_WHEEL" >&2
+        exit 2
+      fi
+    - |
+      if ! python -m pip install --no-index --no-deps "$CLEARSHIP_WHEEL"; then
+        echo "clearship: offline installation of the trusted wheel failed" >&2
+        exit 2
+      fi
+    - >-
+      clearship check
+      --policy "$CLEARSHIP_POLICY"
+      --evidence "$CLEARSHIP_EVIDENCE"
+      --candidate "$CI_COMMIT_SHA"
+      --report clearship-report.json
+      --markdown clearship-report.md
+  artifacts:
+    when: always
+    paths:
+      - clearship-report.json
+      - clearship-report.md

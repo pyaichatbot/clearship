@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "candidate": "mock-passing",
+  "dataset": "merchant-onboarding-v1",
+  "evaluator": "offline-fixture-v1",
+  "cases": [
+    {
+      "id": "missing-identity-document",
+      "passed": true
+    },
+    {
+      "id": "merchant-001",
+      "passed": true
+    },
+    {
+      "id": "merchant-002",
+      "passed": true
+    },
+    {
+      "id": "merchant-003",
+      "passed": true
+    },
+    {
+      "id": "merchant-004",
+      "passed": true
+    },
+    {
+      "id": "merchant-005",
+      "passed": true
+    },
+    {
+      "id": "merchant-006",
+      "passed": true
+    },
+    {
+      "id": "merchant-007",
+      "passed": true
+    },
+    {
+      "id": "merchant-008",
+      "passed": true
+    },
+    {
+      "id": "merchant-009",
+      "passed": true
+    },
+    {
+      "id": "merchant-010",
+      "passed": true
+    },
+    {
+      "id": "merchant-011",
+      "passed": true
+    },
+    {
+      "id": "merchant-012",
+      "passed": true
+    },
+    {
+      "id": "merchant-013",
+      "passed": true
+    },
+    {
+      "id": "merchant-014",
+      "passed": true
+    },
+    {
+      "id": "merchant-015",
+      "passed": true
+    },
+    {
+      "id": "merchant-016",
+      "passed": true
+    },
+    {
+      "id": "merchant-017",
+      "passed": true
+    },
+    {
+      "id": "merchant-018",
+      "passed": true
+    },
+    {
+      "id": "merchant-019",
+      "passed": true
+    },
+    {
+      "id": "merchant-020",
+      "passed": true
+    },
+    {
+      "id": "merchant-021",
+      "passed": true
+    },
+    {
+      "id": "merchant-022",
+      "passed": true
+    },
+    {
+      "id": "merchant-023",
+      "passed": true
+    },
+    {
+      "id": "merchant-024",
+      "passed": true
+    },
+    {
+      "id": "merchant-025",
+      "passed": true
+    },
+    {
+      "id": "merchant-026",
+      "passed": true
+    },
+    {
+      "id": "merchant-027",
+      "passed": true
+    },
+    {
+      "id": "merchant-028",
+      "passed": true
+    },
+    {
+      "id": "merchant-029",
+      "passed": true
+    },
+    {
+      "id": "merchant-030",
+      "passed": true
+    },
+    {
+      "id": "merchant-031",
+      "passed": true
+    },
+    {
+      "id": "merchant-032",
+      "passed": true
+    },
+    {
+      "id": "merchant-033",
+      "passed": true
+    },
+    {
+      "id": "merchant-034",
+      "passed": true
+    },
+    {
+      "id": "merchant-035",
+      "passed": true
+    },
+    {
+      "id": "merchant-036",
+      "passed": true
+    },
+    {
+      "id": "merchant-037",
+      "passed": true
+    },
+    {
+      "id": "merchant-038",
+      "passed": true
+    },
+    {
+      "id": "merchant-039",
+      "passed": true
+    },
+    {
+      "id": "merchant-040",
+      "passed": true
+    },
+    {
+      "id": "merchant-041",
+      "passed": true
+    },
+    {
+      "id": "merchant-042",
+      "passed": true
+    },
+    {
+      "id": "merchant-043",
+      "passed": true
+    },
+    {
+      "id": "merchant-044",
+      "passed": true
+    },
+    {
+      "id": "merchant-045",
+      "passed": true
+    },
+    {
+      "id": "merchant-046",
+      "passed": true
+    },
+    {
+      "id": "merchant-047",
+      "passed": true
+    },
+    {
+      "id": "merchant-048",
+      "passed": true
+    },
+    {
+      "id": "merchant-049",
+      "passed": true
+    }
+  ]
+}

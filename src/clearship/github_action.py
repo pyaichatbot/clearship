@@ -1,0 +1,316 @@
+"""Trusted GitHub workflow_run publisher for Clearship decisions.
+
+This module deliberately runs only in a trusted downstream workflow. It never
+checks out or executes the pull request's source tree.
+"""
+
+import json
+import math
+import os
+import io
+import re
+import sys
+import zlib
+import zipfile
+import urllib.error
+import urllib.parse
+import urllib.request
+
+MARKER = "<!-- clearship-decision -->"
+MAX_REPORT_BYTES = 1_000_000
+MAX_API_BYTES = 2_000_000
+MAX_ARTIFACT_BYTES = 10_000_000
+TIMEOUT_SECONDS = 10
+MAX_COMMENT_CHARS = 65_536
+MAX_COMMENT_PAGES = 10
+BOT_LOGIN = "github-actions[bot]"
+
+
+class PublishError(Exception):
+    """A publication precondition or GitHub API operation failed."""
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise PublishError("decision report contains a duplicate JSON field")
+        result[key] = value
+    return result
+
+
+class GitHub:
+    def __init__(self, token, repository, api_url=None):
+        self.token = token
+        self.repository = repository
+        self.api_url = (api_url or "https://api.github.com").rstrip("/")
+
+    def request(self, method, path, payload=None):
+        url = self.api_url + path
+        data = json.dumps(payload).encode() if payload is not None else None
+        request = urllib.request.Request(
+            url,
+            data=data,
+            method=method,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {self.token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "Content-Type": "application/json",
+                "User-Agent": "clearship-action",
+            },
+        )
+        opener = urllib.request.build_opener(_SafeRedirect())
+        try:
+            with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+                body = response.read(MAX_API_BYTES + 1)
+                if len(body) > MAX_API_BYTES:
+                    raise PublishError("GitHub API response exceeded the size limit")
+                return response.status, json.loads(body) if body else None
+        except urllib.error.HTTPError as error:
+            raise PublishError(f"GitHub API returned HTTP {error.code}") from error
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+            raise PublishError("GitHub API request failed") from error
+
+    def artifact_bytes(self, run_id, artifact_name):
+        _, response = self.request(
+            "GET", f"/repos/{self.repository}/actions/runs/{run_id}/artifacts?per_page=100&page=1"
+        )
+        artifacts = response.get("artifacts") if isinstance(response, dict) else None
+        if not isinstance(artifacts, list):
+            raise PublishError("GitHub returned an invalid artifact list")
+        if any(not isinstance(item, dict) for item in artifacts):
+            raise PublishError("GitHub returned an invalid artifact entry")
+        matches = [a for a in artifacts if a.get("name") == artifact_name and not a.get("expired")]
+        if len(matches) != 1 or not isinstance(matches[0].get("id"), int):
+            raise PublishError("upstream run must contain exactly one current decision artifact")
+        artifact_id = matches[0]["id"]
+        url = self.api_url + f"/repos/{self.repository}/actions/artifacts/{artifact_id}/zip"
+        request = urllib.request.Request(
+            url,
+            headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {self.token}",
+                     "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "clearship-action"},
+        )
+        try:
+            with urllib.request.build_opener(_SafeRedirect()).open(request, timeout=TIMEOUT_SECONDS) as response:
+                data = response.read(MAX_ARTIFACT_BYTES + 1)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as error:
+            raise PublishError("upstream decision artifact could not be downloaded") from error
+        if len(data) > MAX_ARTIFACT_BYTES:
+            raise PublishError("upstream decision artifact exceeded the size limit")
+        return data
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Do not forward bearer credentials to signed artifact storage URLs."""
+
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        new_parts = urllib.parse.urlparse(new_url)
+        old_parts = urllib.parse.urlparse(request.full_url)
+        if new_parts.scheme != "https":
+            return None
+        redirected = super().redirect_request(request, fp, code, message, headers, new_url)
+        if redirected is not None:
+            if new_parts.netloc != old_parts.netloc:
+                for collection in (redirected.headers, redirected.unredirected_hdrs):
+                    for header in list(collection):
+                        if header.lower() in ("authorization", "x-github-api-version"):
+                            redirected.remove_header(header)
+        return redirected
+
+
+def _read_event(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            event = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise PublishError("cannot read the GitHub event payload") from error
+    run = event.get("workflow_run") if isinstance(event, dict) else None
+    if not isinstance(run, dict):
+        raise PublishError("publisher requires a workflow_run event")
+    prs = run.get("pull_requests")
+    if not isinstance(prs, list) or len(prs) != 1:
+        raise PublishError("upstream run must be associated with exactly one pull request")
+    pr = prs[0]
+    if not isinstance(pr, dict) or type(pr.get("number")) is not int:
+        raise PublishError("upstream pull request association is invalid")
+    if not isinstance(pr.get("head"), dict) or not isinstance(pr["head"].get("sha"), str):
+        raise PublishError("upstream pull request association has no head revision")
+    head_sha = run.get("head_sha")
+    if not isinstance(head_sha, str) or not head_sha:
+        raise PublishError("upstream run has no tested head revision")
+    run_id = run.get("id")
+    if not isinstance(run_id, int):
+        raise PublishError("upstream workflow run has no valid run ID")
+    return run, pr, head_sha, run_id
+
+
+def _render_report(report):
+    """Render validated fields only; artifact Markdown remains untrusted."""
+    identifier = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,255}", re.ASCII)
+    candidate = report.get("candidate")
+    if not isinstance(candidate, str) or not re.fullmatch(r"[0-9a-fA-F]{40,64}", candidate):
+        raise PublishError("decision report candidate is not a full Git revision")
+    for field in ("dataset", "evaluator"):
+        if not isinstance(report.get(field), str) or not identifier.fullmatch(report[field]):
+            raise PublishError(f"decision report {field} is invalid")
+    total, passed = report.get("total_cases"), report.get("passed_cases")
+    rules, failed = report.get("rules"), report.get("failed_case_ids")
+    if type(total) is not int or type(passed) is not int or not 0 <= passed <= total:
+        raise PublishError("decision report case counts are invalid")
+    if not isinstance(rules, list) or len(rules) > 100 or not isinstance(failed, list) or len(failed) > 10000:
+        raise PublishError("decision report contains invalid rule or failure lists")
+    lines = [f"{MARKER}", "", f"## Clearship — {report['decision'].upper()}", "",
+             f"Candidate: `{candidate}`", "", f"Dataset: `{report['dataset']}` · Evaluator: `{report['evaluator']}`",
+             "", f"Cases passed: {passed}/{total}", ""]
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str) or not identifier.fullmatch(rule["id"]):
+            raise PublishError("decision report contains an invalid rule")
+        if type(rule.get("passed")) is not bool:
+            raise PublishError("decision report contains an invalid rule result")
+        detail = ""
+        if "case_ids" in rule:
+            ids = rule["case_ids"]
+            if not isinstance(ids, list) or any(not isinstance(value, str) or not identifier.fullmatch(value) for value in ids):
+                raise PublishError("decision report contains invalid case IDs")
+            detail = ", ".join(f"`{value}`" for value in ids)
+        elif "required" in rule:
+            actual, required = rule.get("actual"), rule["required"]
+            if (actual is not None and type(actual) not in (int, float)) or type(required) not in (int, float):
+                raise PublishError("decision report contains invalid rule thresholds")
+            if isinstance(actual, float) and not math.isfinite(actual):
+                raise PublishError("decision report contains a non-finite rule value")
+            detail = f"actual {actual}, required {required}"
+        else:
+            raise PublishError("decision report contains an unsupported rule shape")
+        result = "PASS" if rule["passed"] else "BLOCK"
+        lines.append(f"- **{result}** `{rule['id']}`" + (f" ({detail})" if detail else ""))
+    if failed:
+        if any(not isinstance(value, str) or not identifier.fullmatch(value) for value in failed):
+            raise PublishError("decision report contains invalid failed case IDs")
+        lines.extend(["", "Failed cases: " + ", ".join(f"`{value}`" for value in failed)])
+    expected_rule_ids = ["minimum_cases", "minimum_pass_percent", "critical_coverage", "critical_failures"]
+    if len(rules) != 4 or [rule.get("id") if isinstance(rule, dict) else None for rule in rules] != expected_rule_ids:
+        raise PublishError("decision report rules do not match the supported policy contract")
+    if all(rule["passed"] for rule in rules) != (report["decision"] == "pass"):
+        raise PublishError("decision does not match its rule results")
+    body = "\n".join(lines) + "\n"
+    if len(body) > MAX_COMMENT_CHARS:
+        raise PublishError("rendered decision exceeds GitHub's comment size limit")
+    return body
+
+
+def publish(token, repository, event_path, artifact_name="clearship-decision", workflow_name="Clearship Gate", api_url=None):
+    """Validate the upstream run and upsert a bot-owned PR comment."""
+    if not isinstance(token, str) or not token:
+        raise PublishError("a GitHub token is required")
+    if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise PublishError("GitHub repository name is invalid")
+    run, association, run_head_sha, run_id = _read_event(event_path)
+    if not isinstance(artifact_name, str) or not artifact_name or len(artifact_name) > 128:
+        raise PublishError("artifact name is invalid")
+    if run.get("name") != workflow_name or run.get("event") != "pull_request":
+        raise PublishError("upstream run is not the configured pull request gate")
+    if run.get("status") != "completed" or run.get("conclusion") not in ("success", "failure"):
+        raise PublishError("upstream gate run is not completed with a supported conclusion")
+    run_repository = run.get("repository")
+    if not isinstance(run_repository, dict) or run_repository.get("full_name") != repository:
+        raise PublishError("upstream run belongs to a different repository")
+    if association.get("head", {}).get("sha") != run_head_sha:
+        raise PublishError("upstream pull request association does not match the tested revision")
+    api = GitHub(token, repository, api_url)
+    archive = api.artifact_bytes(run_id, artifact_name)
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
+            names = zipped.namelist()
+            if names != ["clearship-report.json"]:
+                raise PublishError("artifact must contain one fixed-name JSON report")
+            for info in zipped.infolist():
+                if info.filename != "clearship-report.json":
+                    raise PublishError("artifact contains an unexpected file")
+                if info.file_size > MAX_REPORT_BYTES:
+                    raise PublishError("artifact report exceeded the size limit")
+            report = json.loads(zipped.read("clearship-report.json"), object_pairs_hook=_unique_object)
+    except PublishError:
+        raise
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, ValueError, OSError,
+            RuntimeError, NotImplementedError, zlib.error) as error:
+        raise PublishError("upstream decision artifact is invalid") from error
+    if not isinstance(report, dict) or report.get("decision") not in ("pass", "block"):
+        raise PublishError("decision report must contain a pass or block decision")
+    if type(report.get("schema_version")) is not int or report["schema_version"] != 1:
+        raise PublishError("decision report uses an unsupported schema version")
+    expected_fields = {
+        "schema_version", "decision", "candidate", "dataset", "evaluator", "total_cases",
+        "passed_cases", "rules", "failed_case_ids", "policy_sha256", "evidence_sha256",
+    }
+    if report.keys() != expected_fields:
+        raise PublishError("decision report fields do not match the supported contract")
+    if any(not isinstance(report.get(field), str) or not re.fullmatch(r"[0-9a-f]{64}", report[field])
+           for field in ("policy_sha256", "evidence_sha256")):
+        raise PublishError("decision report contains an invalid input digest")
+    candidate = report.get("candidate")
+    if not isinstance(candidate, str) or not candidate:
+        raise PublishError("decision report has no evaluated candidate")
+
+    if candidate != run_head_sha:
+        raise PublishError("report candidate does not match the associated tested revision")
+    expected_conclusion = "success" if report["decision"] == "pass" else "failure"
+    if run.get("conclusion") != expected_conclusion:
+        raise PublishError("upstream run conclusion does not match the Clearship decision")
+
+    number = association["number"]
+    body = _render_report(report)
+    matches, exhausted = [], False
+    for page in range(1, MAX_COMMENT_PAGES + 1):
+        _, comments = api.request("GET", f"/repos/{repository}/issues/{number}/comments?per_page=100&page={page}")
+        if not isinstance(comments, list):
+            raise PublishError("GitHub returned an invalid comment list")
+        if any(not isinstance(item, dict) for item in comments):
+            raise PublishError("GitHub returned an invalid comment entry")
+        matches.extend(
+            item for item in comments
+            if isinstance(item.get("user"), dict)
+            and item["user"].get("login") == BOT_LOGIN
+            and item["user"].get("type") == "Bot"
+            and isinstance(item.get("body"), str)
+            and item["body"].startswith(MARKER)
+            and type(item.get("id")) is int
+        )
+        if len(comments) < 100:
+            break
+        if page == MAX_COMMENT_PAGES:
+            exhausted = True
+    if exhausted:
+        raise PublishError("comment scan limit reached; refusing an ambiguous upsert")
+    if len(matches) > 1:
+        raise PublishError("multiple bot-owned Clearship comments found; refusing ambiguous update")
+    _, pr = api.request("GET", f"/repos/{repository}/pulls/{number}")
+    if not isinstance(pr, dict) or not isinstance(pr.get("head"), dict):
+        raise PublishError("GitHub returned an invalid pull request")
+    if pr.get("state") != "open" or pr["head"].get("sha") != run_head_sha:
+        raise PublishError("pull request is closed or has advanced since the decision was produced")
+    if matches:
+        api.request("PATCH", f"/repos/{repository}/issues/comments/{matches[0]['id']}", {"body": body})
+    else:
+        api.request("POST", f"/repos/{repository}/issues/{number}/comments", {"body": body})
+
+
+def main():
+    try:
+        publish(
+            os.environ["INPUT_TOKEN"],
+            os.environ["GITHUB_REPOSITORY"],
+            os.environ["GITHUB_EVENT_PATH"],
+            os.environ.get("INPUT_ARTIFACT_NAME", "clearship-decision"),
+            os.environ.get("INPUT_WORKFLOW_NAME", "Clearship Gate"),
+            os.environ.get("GITHUB_API_URL"),
+        )
+    except (KeyError, PublishError) as error:
+        print(f"clearship: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

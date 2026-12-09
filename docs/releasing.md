@@ -1,0 +1,84 @@
+# Prepare a Clearship release
+
+This checklist prepares v0.2 for maintainer review. It does not publish a
+package, create a tag, or list the Action on the Marketplace.
+
+## Review the candidate
+
+1. Confirm the reviewed revision reports version `0.2.0` and contains the
+   intended Action, root GitLab component, provider examples, and migration
+   notes. Keep the existing `gitlab/clearship.yml` include path available.
+2. Run the repository baseline from a clean checkout:
+
+   ```sh
+   PYTHONPATH=src python3 -m unittest discover -s tests -v
+   ```
+
+3. Build the wheel from that exact revision, install it in a clean environment,
+   then replay the passing and blocked fixtures. Confirm the block returns 1
+   and malformed input returns 2.
+4. Run the strict MkDocs build and inspect the generated site links. Validate
+   both provider YAML examples and the GitLab component syntax with the target
+   instances before claiming provider support.
+5. Record the evaluated source SHA, wheel filename, wheel SHA-256, Python
+   version, test commands, and results in the release review. Keep the wheel
+   and decision reports as review artifacts.
+
+Example checksum command after building the reviewed wheel:
+
+```sh
+python3 -m pip wheel --no-deps --wheel-dir dist .
+sha256sum dist/clearship-0.2.0-py3-none-any.whl
+```
+
+## Provider evidence still required
+
+### Current candidate checks
+
+| Check | Result |
+| --- | --- |
+| Unit suite | 14 tests pass on the default Python and on Python 3.11 and 3.13. |
+| Consumer shell flows | GitHub and GitLab fixtures produce pass (0) and block (1). Missing GitLab wheel and evidence produce execution error (2). |
+| Consumer configuration | YAML syntax parsed and fixture shell flows checked locally. This does not prove a live provider accepts the pipeline or enforces its merge setting. |
+| Strict MkDocs build | Not verified. The `mkdocs` command is unavailable in this environment. |
+| GitHub Marketplace, GitHub PR, enterprise GitLab MR | Pending maintainer publication and independent provider runs. |
+
+A local review-candidate wheel was built with setuptools 84.2.1 and
+`SOURCE_DATE_EPOCH=1796774400`. Its recorded checksum is:
+
+```text
+SHA-256 01adbb33496e0c07586f9eb295b2543c8d466bcf04e0e533a39688ac023fbed4  clearship-0.2.0-py3-none-any.whl
+```
+
+This checksum identifies the current local review candidate. Rebuild the wheel
+from the frozen reviewed revision and verify its checksum again before release.
+
+| Provider claim | Evidence needed before announcing support | Current status |
+| --- | --- | --- |
+| GitHub decision comment | A real PR run showing a block and pass, exact source SHA, artifact name, resulting comment, and required gate status. | Pending an independent repository run. |
+| GitLab component gate | A real MR run showing a block and pass, instance version, component ref, wheel source, and merge outcome. | Pending access to an enterprise instance and projects. |
+| GitHub Marketplace listing | Marketplace submission review and published listing URL. | Not submitted. |
+| PyPI package | Authorized package publication followed by a clean install through the public adoption path. | Not published. |
+
+The examples use placeholders for the reviewed Action SHA, Clearship source
+SHA, GitLab namespace, and component ref. Replace each with a reviewed
+immutable reference for provider verification. The GitLab reference uses a
+repo-owned policy and is not a central enforcement recipe.
+
+## Publication boundary
+
+Keep the candidate private to the maintainer review until the release owner
+approves publication. After approval, publish the wheel and tag from the same
+reviewed revision, submit the Marketplace listing, verify the published
+artifacts and installation paths, and record their checksums and URLs. If an
+artifact or provider check differs from the reviewed candidate, stop the
+release and repeat the affected checks from the corrected revision.
+
+For an approved publication, create an immutable `v0.2.0` Action tag and
+GitLab component tag `0.2.0`. Consumers can pin
+`pyaichatbot/clearship@v0.2.0` or the reviewed commit SHA. After reviewing the
+immutable release, maintain the rolling GitHub major tag `v0` as the opt-in
+convenience path. Move `v0` only to a reviewed v0 release. Record the old and
+new commit SHAs. For rollback, repoint `v0` to the previous known-good v0
+release and document the affected release. Exact version and commit pins stay
+unchanged.

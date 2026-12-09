@@ -3,90 +3,151 @@
 ## Start with your existing evaluator
 
 1. Run evals on a known revision and export the result to
-   [the evidence format](contracts.md). Get `candidate` from the evaluated
-   checkout, and supply the expected revision separately from CI context.
-2. Check in an `agent-release.toml` policy and install Clearship from a trusted
-   wheel or a pinned source checkout. Use `--report-only` during calibration.
-   Pin the exact release you install, for example `clearship==0.1.0`.
-3. Run one expected failure and one expected pass. Enable a merge requirement
-   only after testing which actual PR or MR state each job outcome produces.
+   [the evidence format](contracts.md). Set `candidate` to the revision the
+   evaluator actually checked, and pass that revision separately to Clearship.
+2. Check in an `agent-release.toml` policy and install a trusted Clearship
+   wheel. Use `--report-only` during calibration; do not make a merge check
+   required until you have verified the provider's blocked outcome.
+3. Replay one expected block and one pass. Keep the policy in a protected
+   source when it controls a merge decision. Keep evidence and reports free of
+   prompts, customer payloads, credentials, and personal data.
 
-For a new project, begin with a handful of human-labeled critical cases, give
-them stable IDs, and have the project's test harness emit the same JSON.
-Keep sensitive payloads out of the evidence and reports.
+For an existing CI job, this keeps the v0.1 interface intact:
+
+```sh
+clearship check \
+  --policy agent-release.toml \
+  --evidence evidence.json \
+  --candidate "$EVALUATED_REVISION" \
+  --report clearship-report.json \
+  --markdown clearship-report.md
+```
+
+During calibration, add `--report-only` and inspect the JSON decision and
+Markdown summary. Remove it before making the job a required check.
 
 ## GitHub Actions
 
-Add these steps after the evaluator and a step that installs your trusted
-Clearship build. The snippet assumes the job tests the default PR merge
-checkout. If you explicitly check out the head commit, use that exact SHA for
-the evaluator and expected candidate instead.
+The v0.2 reference is split into two workflows:
 
-```yaml
-- name: Check release evidence
-  run: >-
-    clearship check
-    --policy agent-release.toml
-    --evidence evidence.json
-    --candidate "$GITHUB_SHA"
-    --report clearship-report.json
-    --markdown clearship-report.md
-- name: Show decision
-  if: always()
-  run: |
-    if test -f clearship-report.md; then
-      cat clearship-report.md >> "$GITHUB_STEP_SUMMARY"
-    fi
+- [Gate workflow](../examples/consumers/github/.github/workflows/clearship-gate.yml)
+  uses only `contents: read`. It checks out the pull-request base SHA for the
+  policy and an explicit approved Clearship source SHA into a separate path,
+  then checks out the pull-request head for fixture data,
+  binds the evidence to the actual pull-request SHA, and installs the locally
+  built wheel without a package index. The fixture producer does not execute
+  candidate application code. Replace `candidate-fixture.json` with the
+  contents of `blocked.json` to replay a block, then restore it to replay a
+  pass. Its JSON decision artifact is run-attempt scoped. Markdown goes to
+  the step summary.
+- [Publisher workflow](../examples/consumers/github/.github/workflows/clearship-publish.yml)
+  runs on `workflow_run`, serializes updates per pull request, and grants
+  `pull-requests: write` only to that downstream job. Replace its action ref
+  placeholder with the full reviewed Clearship commit SHA. It uploads a
+  validated decision comment. Require the upstream job status separately.
+
+Copy the workflow pair into the consumer repository. Adjust the policy path
+and fixture producer for that repository's protected policy and evaluator
+output. The sample switches decisions by changing only this file:
+
+```sh
+cp examples/merchant-onboarding/blocked.json examples/merchant-onboarding/candidate-fixture.json
+cp examples/merchant-onboarding/passing.json examples/merchant-onboarding/candidate-fixture.json
 ```
 
-Start in an existing workflow. For a required check, give the gate job a stable
-name and verify that the ruleset really blocks an invalid candidate, including
-when an upstream eval job fails. A job skipped by a conditional can satisfy a
-required check. Merge queue support needs an explicit `merge_group` path.
+From the Clearship checkout, a new consumer can copy the visible and hidden
+paths while preserving their layout:
 
-## GitLab CI
-
-Copy the [starter job](../gitlab/clearship.yml) into your project. Include it
-from `.gitlab-ci.yml` and extend `.clearship-check` in the MR pipeline.
-Set its stage after the eval job and download the trusted wheel and evidence as
-artifacts using your existing pipeline conventions. Set `CLEARSHIP_WHEEL`
-to the local wheel path. For example, an installation can extend it like this:
-
-```yaml
-include:
-  - local: gitlab/clearship.yml
-
-clearship:
-  extends: .clearship-check
-  stage: verify
-  needs:
-    - job: evaluate-agent
-      artifacts: true
-    - job: prepare-tooling
-      artifacts: true
-  variables:
-    CLEARSHIP_WHEEL: tooling/clearship-0.1.0-py3-none-any.whl
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+```sh
+mkdir -p /path/to/consumer/.github/workflows /path/to/consumer/examples
+cp examples/consumers/github/.github/workflows/*.yml /path/to/consumer/.github/workflows/
+cp -R examples/merchant-onboarding /path/to/consumer/examples/
 ```
 
-The example assumes you provide the named jobs and declare the `verify` stage.
-Use the actual evaluated pipeline revision. Test **Pipelines must succeed**
-with the MR pipeline configuration you deploy. Native required MR approvals
-depend on the GitLab tier.
+The Action and package have not been published. The example builds a trusted
+wheel from the separately checked-out approved Clearship commit. It can be
+replayed before a public PyPI release. Pin the tested publisher revision
+before using it. Keep the publishing workflow on the repository's protected
+default branch. Never check out or execute pull-request code in the
+`workflow_run` job. The consuming repository controls the upstream gate
+workflow. Protect that configuration and the policy for central enforcement.
+
+After maintainer publication, the rolling major Action reference is
+`pyaichatbot/clearship@v0`. Pin `pyaichatbot/clearship@v0.2.0` or a full commit
+SHA when an immutable reference is required.
+
+For an existing workflow, preserve your evaluator and add the gate after it.
+Use the exact source or merge-result revision that was evaluated. Require the
+stable `Clearship Gate / check` status through repository rules, then verify a
+block, a pass, a missing report, and a superseded pull request on a real
+repository. Treat the comment as reviewer information. Merge queue support
+needs a separate `merge_group` path and live verification.
+
+The publisher fails closed if the upstream run has no pull-request association
+or has an ambiguous association. Fork and merge-queue support are unverified.
+
+Provider references: [GitHub `workflow_run` event and artifact access](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
+[workflow permissions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication),
+[required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
+## GitLab CI component
+
+The reusable component lives at
+[`templates/clearship-check/template.yml`](../templates/clearship-check/template.yml).
+GitLab component includes must refer to a component on the same instance. The
+[reference consumer](../examples/consumers/gitlab/.gitlab-ci.yml)
+uses `$CI_SERVER_FQDN`, admits direct merge-request pipelines only, and
+generates fixture evidence for the checked-out pipeline SHA. The policy and
+fixture are repository-owned, so this sample does not provide a protected
+policy boundary. Replace `examples/merchant-onboarding/candidate-fixture.json`
+with the contents of `blocked.json` to replay a block, then restore it to
+replay a pass. Set the ordinary `CLEARSHIP_WHEEL_PATH` CI variable to the path
+of a reviewed wheel available in the job container from a runner mount or
+upstream artifact. The component installs it using `--no-index --no-deps`.
+Copy the component consumer and fixture layout into a new project like this:
+
+```sh
+cp examples/consumers/gitlab/.gitlab-ci.yml /path/to/consumer/.gitlab-ci.yml
+mkdir -p /path/to/consumer/examples
+cp -R examples/merchant-onboarding /path/to/consumer/examples/
+```
+
+Replace `<namespace>` with the component project's namespace and
+`<protected-ref>` with a reviewed immutable tag or commit. Configure the
+component image for an available, digest-pinned Python image if the default
+image is not available on your instance. Existing users of
+[`gitlab/clearship.yml`](../gitlab/clearship.yml)
+can keep their current `include` and `.clearship-check` extension; adopting
+the component is an opt-in migration.
+
+This sample is for a same-project MR pipeline. A component include alone does
+not protect the caller's `.gitlab-ci.yml`, policy, or evidence producer from
+edits in the MR. Provide those inputs through a trusted project or centrally
+managed pipeline before enabling central enforcement. Verify **Pipelines must
+succeed**, the expected MR pipeline mode, and native approval behavior on your
+installed GitLab tier.
+
+Provider references: [CI/CD components](https://docs.gitlab.com/ci/components/),
+[merge-request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/),
+[merge-request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/).
+
+## Migration boundaries
+
+| Current setup | v0.2 path | Compatibility boundary |
+| --- | --- | --- |
+| Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
+| GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
+| GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
+| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | No public PyPI release or Marketplace listing is implied by these examples. |
 
 ## Move from report to enforcement
 
 | Adoption level | Required setup |
 | --- | --- |
 | Report | Run inside the existing job. Keep JSON and Markdown in CI artifacts. |
-| Repository gate | Require the job through project merge settings and protect the target branch. Validate behavior for a blocked, missing, and superseded result. |
-| Centrally enforced gate | Source the gate definition, policy, and producer configuration from protected or centrally managed control. Restrict status publishing and deployment credentials to trusted jobs, and test changed workflows and fork-originated contributions. |
+| Repository gate | Require the job through project merge settings and protect the target branch. Validate blocked, missing, and superseded results on the provider. |
+| Centrally enforced gate | Source the gate definition, policy, producer configuration, and trusted Clearship wheel from protected or centrally managed control. Restrict status publishing and deployment credentials to trusted jobs, and test changed workflows and fork-originated contributions. |
 
 Reading a protected policy alone leaves the workflow and producer trust
-decisions open. The starter snippets are repository-owned examples. Platform
-and tier capabilities govern centrally enforced workflows and required reviews.
-
-Provider references: [GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks),
-[GitLab MR pipelines](https://docs.gitlab.com/ci/pipelines/mr_pipeline_troubleshooting/),
-[GitLab MR approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/).
+decisions open. Platform and tier capabilities govern centrally enforced
+workflows and required reviews.

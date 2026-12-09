@@ -111,6 +111,26 @@ in the deployment job, and record the digest actually deployed. Require an
 adopter's authorization system or durable service before promising cross-run
 revocation. Keep release decisions as artifacts independently of telemetry.
 
+### v0.2 provider boundaries
+
+The GitHub reference splits evaluation and publication. The `pull_request`
+gate uses read-only repository contents, reads policy from the PR base SHA,
+and binds evidence to the evaluated PR head SHA. It uploads a JSON decision
+artifact. A separate `workflow_run` publisher runs from the protected default
+branch with Actions read and pull-request write permission. It validates the
+upstream run, artifact, decision, and current PR head before updating a bot
+comment. The publisher does not turn the comment into a required check.
+Missing or ambiguous PR association fails closed. Protect the upstream
+workflow and policy before relying on the example for enforcement.
+
+The GitLab component is included from the same GitLab instance and consumes
+artifacts named by the caller. The caller supplies a locally available trusted
+wheel and declares its artifact dependencies. The component runs the CLI and
+retains JSON and Markdown reports. It does not publish merge-request status or
+protect caller-owned policy and pipeline configuration. A component include
+alone is not a central trust boundary. Fork and merge-queue behavior remain
+unverified provider paths.
+
 ## Reliability and verification
 
 Publish a decision only for the checked revision. Use run-scoped outputs and
