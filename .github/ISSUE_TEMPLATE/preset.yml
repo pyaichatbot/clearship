@@ -1,0 +1,48 @@
+name: Preset for an eval tool
+description: Offer or request a `clearship adapt rows --preset` field map for an eval tool
+labels: [preset]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A preset ships only with a real export from a pinned tool version and a test that converts it.
+        See "Add a preset for your eval tool" in the docs before you open a pull request.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and exact version
+      placeholder: e.g. my-eval-tool 1.2.3
+    validations:
+      required: true
+  - type: textarea
+    id: export
+    attributes:
+      label: How you produced the export
+      description: The command or UI steps, and the file format (CSV, JSON array, or JSONL). Note whether it ran offline and without API keys.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample export
+      description: A few rows exactly as the tool wrote them, with real field names. Replace inputs, outputs and any personal or customer data with made-up values.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: mapping
+    attributes:
+      label: Proposed field map
+      description: Your filled-in examples/mappings/template.toml.
+      render: toml
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: The sample is a real export from the version above, not hand-written.
+          required: true
+        - label: My pull request adds src/clearship/presets/<tool>.toml and tests/fixtures/presets/<tool>.<csv|json|jsonl>, and the test suite converts it.
+          required: true

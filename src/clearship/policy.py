@@ -238,7 +238,9 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
     found = []
     if candidate.schema_version < approved.schema_version:
         found.append("schema_version")
-    if candidate.dataset != approved.dataset:
+    approved_lock = (approved.locked_case_ids, approved.case_manifest_sha256)
+    same_lock = approved_lock != (None, None) and approved_lock == (candidate.locked_case_ids, candidate.case_manifest_sha256)
+    if candidate.dataset != approved.dataset and not same_lock:  # a rename keeping the same locked case list is not looser
         found.append("dataset")
     if candidate.min_cases < approved.min_cases:
         found.append("min_cases")
@@ -247,7 +249,6 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
     found.extend(f"critical_cases:{case}" for case in sorted(approved.critical_cases - candidate.critical_cases))
     if candidate.min_trials < approved.min_trials:
         found.append("min_trials")
-    approved_lock = (approved.locked_case_ids, approved.case_manifest_sha256)
     if approved_lock != (None, None) and approved_lock != (candidate.locked_case_ids, candidate.case_manifest_sha256):
         found.append("case_ids")
     old_tiers, new_tiers = approved.severity or {}, candidate.severity or {}

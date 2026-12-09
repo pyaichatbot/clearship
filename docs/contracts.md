@@ -178,11 +178,11 @@ change that is not provably as strict as before:
 
 | Entry | Meaning |
 | --- | --- |
-| `schema_version`, `dataset` | Downgraded schema or renamed dataset. |
+| `schema_version`, `dataset` | Downgraded schema, or a renamed dataset unless both policies lock the same case list (`case_ids` or `case_manifest_sha256`). |
 | `min_cases`, `min_pass_percent`, `min_trials` | Lower value. |
 | `critical_cases:<id>` | Removed critical case. |
 | `case_ids` | Removed or changed case lock. |
-| `severity:<tier>` | Any weight change, added or removed tier, or lowered or removed tier threshold. |
+| `severity:<tier>` | Any weight change (a higher weight can raise the weighted pass rate too), added or removed tier, or lowered or removed tier threshold. |
 | `slices:<name>` | Removed slice, or lower `min_cases` or `min_pass_percent`. |
 | `held_out` | Removed suite, changed dataset or evaluator, lower threshold, or larger gap limit. |
 
@@ -194,7 +194,10 @@ accepts these exact policy bytes:
 ```
 
 A matching approval passes the rule and records `approved_by`. An approval for
-other bytes leaves the block in place. A malformed approval, or an approval
+other bytes leaves the block in place, so any later edit to an approved file
+needs either no approval (it is not looser than `--approved-policy`) or a new
+one. Once a loosened policy is approved and merged, it becomes the protected
+copy that later changes are compared against. A malformed approval, or an approval
 without `--approved-policy`, is an input error (exit 2). The report adds
 `approved_policy_sha256`. Read the approved policy from a protected revision
 and produce the approval in a protected job or environment; the file does not

@@ -162,3 +162,60 @@ class RowsAndDoctorTests(unittest.TestCase):
             self.assertEqual(main(["doctor", "--policy", str(example / "agent-release.toml"), "--evidence", str(v2 / "passing.json"),
                                    "--candidate", "fixture-revision"]), 2)
         self.assertIn("FAIL policy and evidence: evidence dataset does not match", out.getvalue())
+
+    def test_mapping_file_fills_row_options_and_flags_override_it(self):
+        csv_text = "case,score,ok\na,0.9,false\nb,0.4,true\n"
+        mapping = self.directory / "mapping.toml"
+        mapping.write_text('tool = "x 1"\nid_field = "case"\nscore_field = "score"\nmin_score = 0.5\n')
+        status, cases = self.adapt("rows.csv", csv_text, "--mapping", str(mapping))
+        self.assertEqual(status, 0)
+        self.assertEqual([(case["id"], case["trials"]) for case in cases], [("a", [True]), ("b", [False])])
+        status, cases = self.adapt("rows.csv", csv_text, "--mapping", str(mapping), "--min-score", "0.95")
+        self.assertEqual([case["trials"] for case in cases], [[False], [False]])
+        mapping.write_text('id_feild = "case"\n')
+        self.assertEqual(self.adapt("rows.csv", csv_text, "--mapping", str(mapping))[0], 2)
+
+    def test_preset_loads_by_name_and_flags_override_it(self):
+        from unittest import mock
+        from clearship import cli
+        presets = self.directory / "presets"
+        presets.mkdir()
+        (presets / "some-tool.toml").write_text('tool = "some-tool 1.0.0"\nid_field = "case"\npass_field = "ok"\n')
+        csv_text = "case,ok,other\na,true,false\n"
+        with mock.patch.object(cli, "_PRESETS", presets):
+            status, cases = self.adapt("rows.csv", csv_text, "--preset", "some-tool")
+            self.assertEqual((status, cases), (0, [{"id": "a", "trials": [True]}]))
+            status, cases = self.adapt("rows.csv", csv_text, "--preset", "some-tool", "--pass-field", "other")
+            self.assertEqual(cases, [{"id": "a", "trials": [False]}])
+            for name in ("missing", "../some-tool", "Some-Tool"):
+                self.assertEqual(self.adapt("rows.csv", csv_text, "--preset", name)[0], 2, name)
+            mapping = self.directory / "m.toml"
+            mapping.write_text('id_field = "case"\n')
+            self.assertEqual(self.adapt("rows.csv", csv_text, "--preset", "some-tool", "--mapping", str(mapping))[0], 2)
+
+    def test_mapping_template_is_a_valid_field_map(self):
+        import tomllib
+        template = tomllib.loads((Path(__file__).resolve().parents[1] / "examples/mappings/template.toml").read_text())
+        self.assertLessEqual(template.keys(), {"tool", "id_field", "pass_field", "score_field", "min_score", "severity_field", "slices_field"})
+
+
+class PresetTests(unittest.TestCase):
+    def test_every_shipped_preset_converts_its_sample_export(self):
+        """src/clearship/presets/<tool>.toml needs tests/fixtures/presets/<tool>.<csv|json|jsonl> from a real export."""
+        import contextlib
+        import io
+        import tomllib
+        from clearship import cli
+        if not cli._PRESETS.is_dir():
+            return
+        samples = Path(__file__).resolve().parent / "fixtures" / "presets"
+        for preset in sorted(item for item in cli._PRESETS.iterdir() if item.name.endswith(".toml")):
+            name = preset.name[:-5]
+            self.assertIsInstance(tomllib.loads(preset.read_text()).get("tool"), str, f"{name} must name the tool and version")
+            found = [path for path in samples.glob(name + ".*") if path.suffix in (".csv", ".json", ".jsonl")]
+            self.assertEqual(len(found), 1, f"preset {name} needs exactly one sample export")
+            with tempfile.TemporaryDirectory() as work, contextlib.redirect_stderr(io.StringIO()):
+                output = Path(work) / "evidence.json"
+                status = main(["adapt", "rows", "--input", str(found[0]), "--preset", name, "--candidate", "r",
+                               "--dataset", "d", "--evaluator", name, "--output", str(output)])
+            self.assertEqual(status, 0, name)

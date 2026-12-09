@@ -1,0 +1,15 @@
+# Clearship field map for `clearship adapt rows`. Copy this file, fill in the
+# field names your tool's export uses, then run:
+#   clearship adapt rows --input results.csv --mapping my-tool.toml \
+#     --candidate "$EVALUATED_REVISION" --dataset <dataset> --evaluator <tool-and-version>
+# A field map that others can reuse becomes a preset: see "Add a preset for your
+# eval tool" in the docs. Use dots for nested JSON fields, e.g. "input.id".
+# Delete the lines you do not need.
+tool = "my-eval-tool 1.2.3"   # informational: the tool and version this map was checked with
+
+id_field = "test_id"          # required: a stable case ID, never a row number
+pass_field = "passed"         # a boolean result (true/false, 1/0) ...
+# score_field = "score"       # ... or a numeric score
+# min_score = 0.8             # with score_field: a score at or above this passes
+# severity_field = "severity" # optional
+# slices_field = "tags"       # optional; a list, or ';'-separated in CSV
