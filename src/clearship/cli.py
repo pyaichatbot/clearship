@@ -10,7 +10,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from clearship import adapters
+from clearship import adapters, manifest
 from clearship.policy import Evidence, InputError, Policy, evaluate, loosenings
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
@@ -105,6 +105,46 @@ def _adapt(args):
     return 0
 
 
+def _manifest(args):
+    try:
+        if args.action == "create":
+            behavior = {}
+            for item in args.behavior:
+                name, sep, path = item.partition("=")
+                if not sep or not path or name in behavior:
+                    raise InputError(f"--behavior {item!r} must be a unique NAME=PATH")
+                behavior[name] = Path(path)
+            value = manifest.build(
+                artifact=args.artifact_digest or args.artifact, behavior=behavior, model_id=args.model_id,
+                policy=args.policy, evidence=args.evidence, report=args.report,
+                report_data=_load_json(args.report.read_bytes()), decision_owner=args.decision_owner,
+                tech_lead=args.tech_lead, sme_lead=args.sme_lead, rollback_trigger=args.rollback_trigger,
+                rollout_mode=args.rollout_mode,
+            )
+            encoded = json.dumps(value, indent=2, sort_keys=True) + "\n"
+            if args.output is None:
+                sys.stdout.write(encoded)
+            else:
+                args.output.write_text(encoded, encoding="utf-8")
+            return 0
+        digest = args.artifact_digest
+        if digest is not None:
+            if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                raise InputError("--artifact-digest must be sha256:<64 lowercase hex>")
+            digest = digest[7:]
+        raw = args.manifest.read_bytes()
+        failures = manifest.verify(_load_json(raw), args.root, digest, args.model_id)
+    except RecursionError:
+        print("clearship: input JSON is nested too deeply", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as error:
+        print(f"clearship: {error}", file=sys.stderr)
+        return 2
+    result = {"verified": not failures, "failures": failures, "manifest_sha256": hashlib.sha256(raw).hexdigest()}
+    sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+    return int(bool(failures))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check agent release evidence.")
     try:
@@ -132,9 +172,34 @@ def main(argv=None):
     adapt.add_argument("--evaluator", required=True, help="evaluator identifier and version")
     adapt.add_argument("--scorer", help="Inspect scorer name when a sample has several")
     adapt.add_argument("--output", type=Path, help="write evidence JSON, defaults to stdout")
+    release = subcommands.add_parser("manifest", help="create or verify an immutable release manifest")
+    actions = release.add_subparsers(dest="action", required=True)
+    create = actions.add_parser("create", help="bind artifact, behavior, policy, evidence and owners")
+    target = create.add_mutually_exclusive_group(required=True)
+    target.add_argument("--artifact", type=Path, help="deployable file or directory")
+    target.add_argument("--artifact-digest", help="sha256:<hex> of an image or package built elsewhere")
+    create.add_argument("--behavior", action="append", default=[], metavar="NAME=PATH",
+                        help="behavior file or directory, such as prompt=prompts/system.md; repeatable")
+    create.add_argument("--model-id", required=True)
+    create.add_argument("--policy", type=Path, required=True)
+    create.add_argument("--evidence", type=Path, required=True)
+    create.add_argument("--report", type=Path, required=True, help="passing JSON report from clearship check")
+    create.add_argument("--decision-owner", required=True)
+    create.add_argument("--tech-lead", required=True)
+    create.add_argument("--sme-lead", required=True)
+    create.add_argument("--rollback-trigger", required=True, help="one line, such as 'critical error rate > 1% for 15 min'")
+    create.add_argument("--rollout-mode", required=True, choices=manifest.ROLLOUT_MODES)
+    create.add_argument("--output", type=Path, help="write manifest JSON, defaults to stdout")
+    check_manifest = actions.add_parser("verify", help="recompute every digest and check owners")
+    check_manifest.add_argument("--manifest", type=Path, required=True)
+    check_manifest.add_argument("--root", type=Path, default=Path("."), help="directory manifest paths are relative to")
+    check_manifest.add_argument("--artifact-digest", help="sha256:<hex> of the artifact about to be deployed")
+    check_manifest.add_argument("--model-id", help="model ID the deployment will actually call")
     args = parser.parse_args(argv)
     if args.command == "adapt":
         return _adapt(args)
+    if args.command == "manifest":
+        return _manifest(args)
     try:
         inputs = {args.policy.resolve(), args.evidence.resolve()}
         for extra in (args.baseline, args.held_out, args.approved_policy, args.policy_approval):

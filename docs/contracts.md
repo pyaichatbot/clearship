@@ -221,7 +221,64 @@ the dev evidence) can block. The report adds `held_out_evidence_sha256` and a
 `gap_warning` is true when the gap exceeds `max_gap_percent`. The warning
 never changes the decision.
 
-### Planned (v0.5+)
+## Release manifest (v0.5)
+
+`clearship manifest create` binds one release: the deployable artifact, the
+behavior configuration (prompt, tools, skills and model ID), the policy,
+evidence and passing report, one decision owner, the operating owners, a
+rollback trigger and the rollout mode.
+
+```sh
+clearship manifest create \
+  --artifact dist/agent.whl \
+  --behavior prompt=prompts/system.md --behavior tools=tools.json --behavior skills=skills \
+  --model-id claude-model-2026-01-01 \
+  --policy agent-release.toml --evidence evidence.json --report clearship-report.json \
+  --decision-owner release-owner --tech-lead tech-lead --sme-lead sme-lead \
+  --rollback-trigger "critical errors above 1% for 15 minutes" \
+  --rollout-mode canary --output release-manifest.json
+```
+
+Use `--artifact-digest sha256:<hex>` instead of `--artifact` for an image or
+package built elsewhere. Each `--behavior NAME=PATH` can name a file or a
+directory. A directory digest is the SHA-256 of its sorted
+`<sha256>  <relative path>` lines; symbolic links are refused. `create`
+refuses a report that is not `pass` or whose `policy_sha256` or
+`evidence_sha256` does not match the given files. `--rollout-mode` is one of
+`shadow`, `canary`, `staged` or `full`.
+
+```json
+{
+  "schema_version": 1,
+  "candidate": "<evaluated revision>",
+  "artifact": {"path": "dist/agent.whl", "sha256": "<hex>"},
+  "behavior": {"model_id": "claude-model-2026-01-01", "files": {"prompt": {"path": "prompts/system.md", "sha256": "<hex>"}}},
+  "policy": {"path": "agent-release.toml", "sha256": "<hex>"},
+  "evidence": {"path": "evidence.json", "sha256": "<hex>"},
+  "report": {"path": "clearship-report.json", "sha256": "<hex>"},
+  "decision_owner": "release-owner",
+  "operating_owners": {"tech_lead": "tech-lead", "sme_lead": "sme-lead"},
+  "rollback_trigger": "critical errors above 1% for 15 minutes",
+  "rollout_mode": "canary"
+}
+```
+
+`clearship manifest verify --manifest release-manifest.json` recomputes every
+digest under `--root` (default: the current directory). Pass
+`--artifact-digest` and `--model-id` with the values the deployment will
+actually use. It prints `verified`, the sorted `failures` and the
+`manifest_sha256`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Every digest matches and the owners, rollback trigger and rollout mode are present. |
+| 1 | Verification failed. `failures` names each check: `artifact`, `behavior:<name>`, `model_id`, `policy`, `evidence`, `report`, `report_decision`, `report_bindings`, `decision_owner`, `operating_owners`, `rollback_trigger`, `rollout_mode`. |
+| 2 | The manifest is malformed or a referenced file cannot be read. |
+
+The manifest identifies content. Store it with the release artifact in a
+protected location and authenticate who produced it through your pipeline.
+
+### Planned (v0.6+)
 
 Not implemented; recorded so adapters can prepare. Each will be an optional
 addition and will be rejected as an unknown field until it ships.

@@ -22,7 +22,7 @@ Clearship exists to keep the bar fixed and visible.
 | 7. Create evals | Checks evidence against the locked case set and per-slice thresholds. Does not run graders. `clearship adapt` reads promptfoo and Inspect AI output. A held-out suite from a protected job has its own threshold. | Available in v0.3 and v0.4 |
 | 8. Hillclimb | `--report-only` gives a decision per change. `--baseline` lists newly failing and newly passing cases. Multiple trials expose flaky cases; a flaky critical case blocks. | Available in v0.3 |
 | 10. Shadow mode | Shadow results enter as evidence with `stage = "shadow"`, graded on the same rubric, and policy can require them before promotion. | Planned for v0.6 |
-| 11. Sign-off | A release manifest names one decision owner and a rollback trigger, bound to the evidence digests. Promotion blocks when either is missing. | Planned for v0.5 |
+| 11. Sign-off | `clearship manifest` names one decision owner and a rollback trigger, bound to the artifact, behavior configuration and evidence digests. Verification fails when either is missing or a digest changed. | Available in v0.5 |
 | 13. Maintain | The same gate runs on every change, including model, prompt, and tool changes. | Available since v0.2 |
 
 Steps 1–4, 6, 9 and 12 (prioritizing, discovery, architecture and platform
@@ -35,5 +35,5 @@ Clearship reads their outputs only as evidence.
 | --- | --- | --- |
 | Moving acceptance bar | Every report records the policy digest; a locked case set blocks a dropped case. A loosened threshold blocks until a named approver accepts it. | Available in v0.4 |
 | Tuning to the eval set | A held-out suite from a protected job, with its own threshold and a dev versus held-out gap warning. | Available in v0.4 |
-| Unclear decision ownership | One named decision owner in the release manifest. | Planned for v0.5 |
+| Unclear decision ownership | One named decision owner in the release manifest. | Available in v0.5 |
 | Synthetic or historical-only data | Evidence declares a `source`; policy can require a minimum share from production snapshots. | Planned for v0.6 |
