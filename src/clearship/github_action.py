@@ -37,6 +37,9 @@ _RULE_SHAPES = {
     "held_out_pass_percent": {"id", "passed", "actual", "required"},
     "held_out_disjoint": {"id", "passed", "case_ids"},
     "policy_change": {"id", "passed", "case_ids"},
+    "required_stage": {"id", "passed", "actual", "required"},
+    "production_share_percent": {"id", "passed", "actual", "required"},
+    "human_baseline": {"id", "passed", "actual", "required"},
     "locked_case_manifest": {
         "id", "passed", "expected_sha256", "actual_sha256", "missing_case_ids", "unexpected_case_ids",
     },
@@ -187,7 +190,7 @@ def _render_report(report):
         if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
             raise PublishError("decision report contains an invalid rule")
         rule_id = rule["id"]
-        prefix = "severity:" if rule_id.startswith("severity:") else "slice:" if rule_id.startswith("slice:") else None
+        prefix = next((name for name in ("severity:", "slice:", "budget:") if rule_id.startswith(name)), None)
         if not (_IDENTIFIER.fullmatch(rule_id) or evidence_v2 and prefix and _IDENTIFIER.fullmatch(rule_id[len(prefix):])):
             raise PublishError("decision report contains an invalid rule")
         if type(rule.get("passed")) is not bool:
@@ -197,6 +200,8 @@ def _render_report(report):
             allowed = {"id", "passed", "actual", "required", "case_ids"}
         if evidence_v2 and rule_id.startswith("slice:"):
             allowed = {"id", "passed", "actual", "required", "total_cases", "min_cases", "failed_case_ids"}
+        if evidence_v2 and rule_id in ("budget:p95_latency_ms", "budget:cost_per_case_usd"):
+            allowed = {"id", "passed", "actual", "required"}
         if rule_id == "policy_change" and "approved_by" in rule:
             allowed = _RULE_SHAPES["policy_change"] | {"approved_by"}
         if allowed is None or rule.keys() != allowed:
@@ -211,7 +216,10 @@ def _render_report(report):
                     raise PublishError("decision report contains an invalid approver")
                 detail += f"; approved by `{rule['approved_by']}`"
         elif rule_id in ("minimum_cases", "minimum_pass_percent") or (
-            evidence_v2 and rule_id in ("minimum_trials", "weighted_pass_percent", "held_out_minimum_cases", "held_out_pass_percent")
+            evidence_v2 and rule_id in (
+                "minimum_trials", "weighted_pass_percent", "held_out_minimum_cases", "held_out_pass_percent",
+                "production_share_percent", "human_baseline", "budget:p95_latency_ms", "budget:cost_per_case_usd",
+            )
         ):
             if rule_id == "minimum_trials":
                 required = rule["required"]
@@ -222,8 +230,12 @@ def _render_report(report):
                 if ids:
                     detail += " for " + ", ".join(f"`{value}`" for value in ids)
             else:
-                actual, required = _rule_numbers(rule, allow_none=rule_id in ("minimum_pass_percent", "weighted_pass_percent", "held_out_pass_percent"))
+                actual, required = _rule_numbers(rule, allow_none=rule_id != "minimum_cases" and rule_id != "held_out_minimum_cases")
                 detail = f"actual {actual}, required {required}"
+        elif evidence_v2 and rule_id == "required_stage":
+            if rule.get("actual") not in (None, "offline", "shadow") or rule.get("required") not in ("offline", "shadow"):
+                raise PublishError("decision report contains an invalid stage rule")
+            detail = f"actual {rule['actual'] or 'none'}, required {rule['required']}"
         elif evidence_v2 and rule_id == "locked_case_manifest":
             missing = _case_ids(rule.get("missing_case_ids"))
             unexpected = _case_ids(rule.get("unexpected_case_ids"))

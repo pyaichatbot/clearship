@@ -219,6 +219,26 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(PublishError, "held-out summary"):
             self.run_publish()
 
+    def test_v06_stage_share_budget_and_human_baseline_rules_publish(self):
+        report = make_v2_report()
+        report["rules"] += [
+            {"id": "required_stage", "passed": True, "actual": "shadow", "required": "shadow"},
+            {"id": "production_share_percent", "passed": True, "actual": 75.0, "required": 60},
+            {"id": "budget:p95_latency_ms", "passed": True, "actual": 900.0, "required": 1000},
+            {"id": "budget:cost_per_case_usd", "passed": True, "actual": 0.02, "required": 0.02},
+            {"id": "human_baseline", "passed": True, "actual": 100.0, "required": 90},
+        ]
+        FakeGitHub.archive = archive(report)
+        self.run_publish()
+        body = next(call[2]["body"] for call in FakeGitHub.calls if call[0] == "POST")
+        self.assertIn("`required_stage` (actual shadow, required shadow)", body)
+        self.assertIn("`budget:p95_latency_ms` (actual 900.0, required 1000)", body)
+        report["rules"][-5]["actual"] = "<script>"
+        FakeGitHub.archive = archive(report)
+        FakeGitHub.calls = []
+        with self.assertRaisesRegex(PublishError, "stage rule"):
+            self.run_publish()
+
     def test_v2_report_allows_legacy_rules_for_v1_policy_and_checks_baseline_shape(self):
         report = make_report()
         report.update({

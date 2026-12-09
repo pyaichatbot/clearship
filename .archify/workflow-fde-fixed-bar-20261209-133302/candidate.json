@@ -5,7 +5,7 @@
     "title": "One fixed bar through the FDE process",
     "quality_profile": "showcase",
     "locale": "en",
-    "output": ".archify/workflow-fde-fixed-bar-20261209-101740/fde-fixed-bar.html",
+    "output": ".archify/workflow-fde-fixed-bar-20261209-133302/fde-fixed-bar.html",
     "legend": {
       "entries": {
         "external": {
@@ -144,7 +144,7 @@
       "col": 3,
       "type": "backend",
       "label": "Check eval evidence",
-      "sublabel": "trials, slices, locked set \u00b7 v0.3"
+      "sublabel": "trials, slices, held-out \u00b7 v0.3\u2013v0.4"
     },
     {
       "id": "g_shadow",
@@ -152,7 +152,7 @@
       "col": 4,
       "type": "backend",
       "label": "Check shadow evidence",
-      "sublabel": "stage = shadow \u00b7 planned v0.6"
+      "sublabel": "stage = shadow \u00b7 v0.6"
     },
     {
       "id": "g_live",
@@ -176,7 +176,7 @@
       "col": 4,
       "type": "security",
       "label": "Blocked",
-      "sublabel": "until a named approver \u00b7 planned v0.4"
+      "sublabel": "until a named approver \u00b7 v0.4"
     }
   ],
   "edges": [

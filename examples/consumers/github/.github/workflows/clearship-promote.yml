@@ -1,0 +1,52 @@
+# Promote an approved release by digest. Reference recipe: needs live validation.
+# Runs only on manual dispatch from the protected default branch, behind the
+# `production` environment (add required reviewers there). It never builds:
+# it verifies the release manifest against the exact digest and model ID
+# about to be deployed, then deploys that digest.
+name: Clearship Promote
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release bundle name in your protected release storage
+        required: true
+      artifact-digest:
+        description: sha256:<hex> of the image or package to deploy
+        required: true
+permissions:
+  contents: read
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pyaichatbot/clearship
+          ref: <reviewed-clearship-commit>
+          path: .clearship
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Fetch the release bundle
+        # Replace with a read from protected release storage. The bundle holds
+        # release-manifest.json and every file it names, at the same paths.
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: ./scripts/fetch-release-bundle "$RELEASE" release/
+      - name: Verify the manifest
+        env:
+          DIGEST: ${{ inputs.artifact-digest }}
+          MODEL_ID: ${{ vars.PRODUCTION_MODEL_ID }}
+        run: |
+          PYTHONPATH=.clearship/src python -P -m clearship manifest verify \
+            --manifest release/release-manifest.json --root release \
+            --artifact-digest "$DIGEST" --model-id "$MODEL_ID"
+      - name: Deploy the verified digest
+        env:
+          DIGEST: ${{ inputs.artifact-digest }}
+        run: ./scripts/deploy "$DIGEST"

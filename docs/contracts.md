@@ -278,14 +278,40 @@ actually use. It prints `verified`, the sorted `failures` and the
 The manifest identifies content. Store it with the release artifact in a
 protected location and authenticate who produced it through your pipeline.
 
-### Planned (v0.6+)
+## Shadow evidence, data source and budgets (v0.6)
 
-Not implemented; recorded so adapters can prepare. Each will be an optional
-addition and will be rejected as an unknown field until it ships.
-- `stage` (`offline` or `shadow`) and `source` (`production-snapshot`,
-  `synthetic`, or `shadow`) on evidence (v0.6), so policy can require a stage
-  before promotion and a minimum production-snapshot share.
-- `metrics` per case, such as latency and cost, with policy `budgets` such as
-  `p95_latency_ms` and `cost_per_case_usd` (v0.6).
+All fields are optional schema v2 additions. Unknown values are input errors.
+
+Evidence:
+
+| Field | Values |
+| --- | --- |
+| `stage` (top level) | `offline` or `shadow`. Shadow results come from running the candidate beside the current process and grading both on the same rubric. |
+| `source` (per case) | `production-snapshot`, `shadow`, `historical` or `synthetic`. |
+| `metrics` (per case) | `latency_ms` and `cost_usd`, finite non-negative numbers. |
+
+Policy:
+
+```toml
+required_stage = "shadow"              # block unless evidence.stage matches
+min_production_share_percent = 60      # cases with source production-snapshot or shadow
+human_baseline_pass_percent = 92       # pass rate of the current process on the same rubric
+[budgets]
+p95_latency_ms = 4000                  # nearest-rank p95 over every case
+cost_per_case_usd = 0.05               # mean cost over every case
+```
+
+| Rule | Blocks when |
+| --- | --- |
+| `required_stage` | Evidence has no `stage` or a different one. Offline-only evidence is refused promotion when the policy requires `shadow`. |
+| `production_share_percent` | The share of production-sourced cases is below the minimum. A case without `source` counts as not production. |
+| `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. A budget with any case missing its metric is an input error. |
+| `human_baseline` | The unweighted case pass rate is below the human baseline. |
+
+Comparisons are exact. The moving-bar guard treats a removed `required_stage`,
+a lower share or human baseline, and a removed or raised budget as loosenings.
+
+### Planned
+
 - `critical_trials`: a lower pass count for critical cases than every trial.
-  v0.3 requires critical cases to pass every trial.
+  Critical cases must pass every trial today.

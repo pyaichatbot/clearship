@@ -244,6 +244,38 @@ validation before you make the gate required.
 | Separate held-out producer | Separate job and secrets | Same, plus environment secrets | Separate job, protected variables | Same |
 | Merge queue or train support | `merge_group` path, unverified | Same | Not applicable | Merge trains, unverified |
 
+## Promote by digest (v0.6)
+
+Build once, record the release in a manifest, then promote that exact digest.
+The promotion job verifies the manifest against the digest and model ID it is
+about to deploy, so a replacement artifact, edited prompt or tool
+configuration, or swapped model fails before deployment (exit 1).
+
+- **GitHub.** [Promote workflow](../examples/consumers/github/.github/workflows/clearship-promote.yml):
+  manual dispatch from the protected default branch, a `production`
+  environment with required reviewers, the Clearship CLI from a pinned commit,
+  `manifest verify --artifact-digest`, then deploy the same digest.
+- **GitLab.** A job in a protected environment on the protected default
+  branch:
+
+```yaml
+promote:
+  stage: deploy
+  environment: production          # protected environment with approvals (Premium)
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  script:
+    - ./scripts/fetch-release-bundle "$RELEASE" release/
+    - clearship manifest verify --manifest release/release-manifest.json --root release
+        --artifact-digest "$ARTIFACT_DIGEST" --model-id "$PRODUCTION_MODEL_ID"
+    - ./scripts/deploy "$ARTIFACT_DIGEST"
+```
+
+Put `required_stage = "shadow"` in the production policy, so a release built
+only on offline evidence cannot get a passing report to put in its manifest.
+Both recipes need validation on a live repository and deployment target.
+
 ## Migration boundaries
 
 | Current setup | v0.2 path | Compatibility boundary |

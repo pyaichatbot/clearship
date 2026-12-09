@@ -13,6 +13,10 @@ class InputError(ValueError):
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
 _SHA256 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+STAGES = ("offline", "shadow")
+SOURCES = ("production-snapshot", "shadow", "historical", "synthetic")
+_PRODUCTION = {"production-snapshot", "shadow"}
+BUDGETS = {"p95_latency_ms": "latency_ms", "cost_per_case_usd": "cost_usd"}
 
 
 def _identifier(value, field):
@@ -54,6 +58,10 @@ class Policy:
     severity: dict | None = None
     slices: dict | None = None
     held_out: dict | None = None
+    required_stage: str | None = None
+    min_production_share_percent: int | None = None
+    budgets: dict | None = None
+    human_baseline_pass_percent: int | None = None
 
     @classmethod
     def parse(cls, value):
@@ -62,7 +70,8 @@ class Policy:
         version = value.get("schema_version")
         _version(version, "policy")
         base = {"schema_version", "dataset", "min_cases", "min_pass_percent", "critical_cases"}
-        extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out"}
+        extras = {"min_trials", "case_ids", "case_manifest_sha256", "severity", "slices", "held_out",
+                  "required_stage", "min_production_share_percent", "budgets", "human_baseline_pass_percent"}
         if version == 1:
             _fields(value, base, "policy")
         elif value.keys() - base - extras or base - value.keys():
@@ -155,7 +164,25 @@ class Policy:
                 "dataset": held_out["dataset"], "min_pass_percent": held_out["min_pass_percent"], "min_cases": count,
                 "evaluator": held_out.get("evaluator"), "max_gap_percent": held_out.get("max_gap_percent"),
             }
-        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity, parsed_slices, held_out)
+        stage = value.get("required_stage")
+        if stage is not None and stage not in STAGES:
+            raise InputError(f"policy.required_stage must be one of {', '.join(STAGES)}")
+        share = value.get("min_production_share_percent")
+        if share is not None:
+            _percentage(share, "policy.min_production_share_percent")
+        human = value.get("human_baseline_pass_percent")
+        if human is not None:
+            _percentage(human, "policy.human_baseline_pass_percent")
+        budgets = value.get("budgets")
+        if budgets is not None:
+            if not isinstance(budgets, dict) or not budgets or budgets.keys() - BUDGETS.keys():
+                raise InputError(f"policy.budgets may contain only {', '.join(sorted(BUDGETS))}")
+            for name, limit in budgets.items():
+                if type(limit) not in (int, float) or not limit >= 0 or limit == float("inf"):
+                    raise InputError(f"policy.budgets.{name} must be a finite non-negative number")
+            budgets = {name: Fraction(str(limit)) for name, limit in budgets.items()}
+        return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity,
+                   parsed_slices, held_out, stage, share, budgets, human)
 
 
 @dataclass(frozen=True)
@@ -165,6 +192,8 @@ class Case:
     severity: str | None = None
     slices: tuple[str, ...] = ()
     metadata: dict | None = None
+    source: str | None = None
+    metrics: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -175,16 +204,19 @@ class Evidence:
     cases: dict[str, Case]
     schema_version: int = 1
     case_manifest_sha256: str | None = None
+    stage: str | None = None
 
     @classmethod
     def parse(cls, value):
         base = {"schema_version", "candidate", "dataset", "evaluator", "cases"}
         version = value.get("schema_version") if isinstance(value, dict) else None
         if type(version) is int and version == 2:
-            if value.keys() - base - {"case_manifest_sha256"} or base - value.keys():
+            if value.keys() - base - {"case_manifest_sha256", "stage"} or base - value.keys():
                 raise InputError(
-                    f"evidence must contain {', '.join(sorted(base))} and may contain case_manifest_sha256"
+                    f"evidence must contain {', '.join(sorted(base))} and may contain case_manifest_sha256, stage"
                 )
+            if "stage" in value and value["stage"] not in STAGES:
+                raise InputError(f"evidence.stage must be one of {', '.join(STAGES)}")
         else:
             _fields(value, base, "evidence")
             _version(version, "evidence")
@@ -204,7 +236,7 @@ class Evidence:
             if version == 1:
                 _fields(item, {"id", "passed"}, "case")
             else:
-                if not isinstance(item, dict) or item.keys() - {"id", "trials", "severity", "slices", "metadata"} or not {"id", "trials"} <= item.keys():
+                if not isinstance(item, dict) or item.keys() - {"id", "trials", "severity", "slices", "metadata", "source", "metrics"} or not {"id", "trials"} <= item.keys():
                     raise InputError("case must contain id and trials and only known v2 fields")
             case_id = _identifier(item["id"], "case.id")
             if case_id in results:
@@ -229,8 +261,20 @@ class Evidence:
             metadata = item.get("metadata")
             if metadata is not None and not isinstance(metadata, dict):
                 raise InputError(f"case {case_id}.metadata must be an object")
-            results[case_id] = Case(all(trials), tuple(trials), severity, parsed_slices, metadata)
-        return cls(candidate, dataset, evaluator, results, version, manifest)
+            source = item.get("source")
+            if source is not None and source not in SOURCES:
+                raise InputError(f"case {case_id}.source must be one of {', '.join(SOURCES)}")
+            metrics = item.get("metrics")
+            if metrics is not None:
+                if not isinstance(metrics, dict) or metrics.keys() - set(BUDGETS.values()):
+                    raise InputError(f"case {case_id}.metrics may contain only {', '.join(sorted(BUDGETS.values()))}")
+                for name, number in metrics.items():
+                    if type(number) not in (int, float) or not number >= 0 or number == float("inf"):
+                        raise InputError(f"case {case_id}.metrics.{name} must be a finite non-negative number")
+                metrics = {name: Fraction(str(number)) for name, number in metrics.items()}
+            results[case_id] = Case(all(trials), tuple(trials), severity, parsed_slices, metadata, source, metrics)
+        stage = value.get("stage") if version == 2 else None
+        return cls(candidate, dataset, evaluator, results, version, manifest, stage)
 
 
 def loosenings(approved: Policy, candidate: Policy) -> list[str]:
@@ -273,6 +317,16 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
         and (new["max_gap_percent"] is None or new["max_gap_percent"] > old["max_gap_percent"])
     ):
         found.append("held_out")
+    if approved.required_stage is not None and candidate.required_stage != approved.required_stage:
+        found.append("required_stage")
+    for field in ("min_production_share_percent", "human_baseline_pass_percent"):
+        old_value, new_value = getattr(approved, field), getattr(candidate, field)
+        if old_value is not None and (new_value is None or new_value < old_value):
+            found.append(field)
+    for name, limit in sorted((approved.budgets or {}).items()):
+        new_limit = (candidate.budgets or {}).get(name)
+        if new_limit is None or new_limit > limit:
+            found.append(f"budgets:{name}")
     return found
 
 
@@ -357,6 +411,26 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
             slice_pct = Fraction(slice_pass * 100, len(ids)) if ids else Fraction(0)
             rules.append({"id": f"slice:{slice_name}", "passed": len(ids) >= config["min_cases"] and bool(ids) and slice_pct >= config["min_pass_percent"], "actual": round(float(slice_pct), 4) if ids else None, "required": config["min_pass_percent"], "total_cases": len(ids), "min_cases": config["min_cases"], "failed_case_ids": sorted(case_id for case_id in ids if not evidence.cases[case_id].passed)})
 
+    if policy.required_stage is not None:
+        rules.append({"id": "required_stage", "passed": evidence.stage == policy.required_stage, "actual": evidence.stage, "required": policy.required_stage})
+    if policy.min_production_share_percent is not None:
+        production = sum(case.source in _PRODUCTION for case in evidence.cases.values())
+        share = Fraction(production * 100, total) if total else Fraction(0)
+        rules.append({"id": "production_share_percent", "passed": bool(total) and share >= policy.min_production_share_percent, "actual": round(float(share), 4) if total else None, "required": policy.min_production_share_percent})
+    for name, limit in sorted((policy.budgets or {}).items()):
+        metric = BUDGETS[name]
+        missing_metric = sorted(case_id for case_id, case in evidence.cases.items() if metric not in (case.metrics or {}))
+        if missing_metric:
+            raise InputError(f"policy.budgets.{name} needs metrics.{metric} on every case; missing: {', '.join(missing_metric[:5])}")
+        values = sorted(case.metrics[metric] for case in evidence.cases.values())
+        if name == "p95_latency_ms":
+            actual = values[max(0, -(-95 * len(values) // 100) - 1)] if values else None  # nearest-rank p95
+        else:
+            actual = sum(values) / len(values) if values else None
+        rules.append({"id": f"budget:{name}", "passed": actual is not None and actual <= limit, "actual": round(float(actual), 4) if actual is not None else None, "required": float(limit) if limit.denominator != 1 else int(limit)})
+    if policy.human_baseline_pass_percent is not None:
+        overall = Fraction(passed * 100, total) if total else Fraction(0)
+        rules.append({"id": "human_baseline", "passed": bool(total) and overall >= policy.human_baseline_pass_percent, "actual": round(float(overall), 4) if total else None, "required": policy.human_baseline_pass_percent})
     if held_out is not None:
         config = policy.held_out
         held_percent = _pass_percent(held_out)

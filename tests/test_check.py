@@ -301,7 +301,7 @@ class CheckTests(unittest.TestCase):
 V2 = Path(__file__).resolve().parent / "fixtures" / "v2"
 
 
-class V04Tests(unittest.TestCase):
+class _V2Base(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
@@ -328,6 +328,8 @@ class V04Tests(unittest.TestCase):
         digest = hashlib.sha256(policy_text.encode()).hexdigest()
         return self.write("approval.json", json.dumps({"schema_version": 1, "policy_sha256": digest, "approved_by": approver}))
 
+
+class V04Tests(_V2Base):
     def test_loosened_policy_blocks_until_named_approver_accepts_it(self):
         approved = self.write("approved.toml", self.base_policy)
         loosened = self.base_policy.replace("min_pass_percent = 80", "min_pass_percent = 70").replace(
@@ -409,3 +411,62 @@ class V04Tests(unittest.TestCase):
         status, report = self.run_check(self.base_policy, "--approved-policy", str(approved))
         self.assertEqual(report["rules"][-1]["case_ids"], ["held_out"])
         self.assertEqual(status, 1)
+
+
+class V06Tests(_V2Base):
+    def evidence(self, stage="shadow", sources=("production-snapshot", "shadow", "synthetic"), latencies=(100, 200, 900), costs=(0.01, 0.02, 0.03)):
+        data = json.loads((V2 / "passing.json").read_text())
+        if stage is not None:
+            data["stage"] = stage
+        for case, source, latency, cost in zip(data["cases"], sources, latencies, costs):
+            if source is not None:
+                case["source"] = source
+            if latency is not None:
+                case["metrics"] = {"latency_ms": latency, "cost_usd": cost}
+        return self.write("evidence.json", json.dumps(data))
+
+    def run_v06(self, extra_policy, evidence):
+        policy = self.write("policy.toml", self.base_policy.replace("min_trials = 2\n", "min_trials = 2\n" + extra_policy))
+        report = self.directory / "report.json"
+        status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "fixture-revision",
+                       "--report", str(report)])
+        return status, json.loads(report.read_text())
+
+    def rule(self, report, rule_id):
+        return next(rule for rule in report["rules"] if rule["id"] == rule_id)
+
+    def test_offline_evidence_is_refused_when_policy_requires_shadow(self):
+        status, report = self.run_v06('required_stage = "shadow"\n', self.evidence(stage="offline"))
+        self.assertEqual(status, 1)
+        self.assertEqual(self.rule(report, "required_stage"), {"id": "required_stage", "passed": False, "actual": "offline", "required": "shadow"})
+        self.assertEqual(self.run_v06('required_stage = "shadow"\n', self.evidence())[0], 0)
+        self.assertEqual(self.run_v06('required_stage = "shadow"\n', self.evidence(stage=None))[0], 1)
+
+    def test_production_share_budgets_and_human_baseline(self):
+        extra = "min_production_share_percent = 60\nhuman_baseline_pass_percent = 90\n[budgets]\np95_latency_ms = 1000\ncost_per_case_usd = 0.02\n"
+        status, report = self.run_v06(extra, self.evidence())
+        self.assertEqual(status, 0)
+        self.assertEqual(self.rule(report, "production_share_percent")["actual"], 66.6667)
+        self.assertEqual(self.rule(report, "budget:p95_latency_ms")["actual"], 900.0)
+        self.assertEqual(self.rule(report, "budget:cost_per_case_usd")["actual"], 0.02)
+        status, report = self.run_v06(extra.replace("= 1000", "= 800").replace("= 60", "= 70"), self.evidence())
+        self.assertEqual(status, 1)
+        self.assertFalse(self.rule(report, "budget:p95_latency_ms")["passed"])
+        self.assertFalse(self.rule(report, "production_share_percent")["passed"])
+        self.assertEqual(self.run_v06("human_baseline_pass_percent = 100\n", self.write(
+            "e.json", (V2 / "critical-flaky.json").read_text()))[0], 1)
+
+    def test_missing_metric_or_unknown_values_are_input_errors(self):
+        self.assertEqual(self.run_v06("[budgets]\np95_latency_ms = 1\n", self.evidence(latencies=(1, 2, None)))[0], 2)
+        for bad in ({"stage": "prod"}, {"source": "web"}, {"metrics": {"tokens": 3}}, {"metrics": {"cost_usd": -1}}):
+            data = json.loads((V2 / "passing.json").read_text())
+            (data if "stage" in bad else data["cases"][0]).update(bad)
+            self.assertEqual(self.run_v06("", self.write("bad.json", json.dumps(data)))[0], 2, bad)
+        self.assertEqual(self.run_v06('[budgets]\nrps = 1\n', self.evidence())[0], 2)
+
+    def test_dropping_shadow_requirement_or_raising_budget_is_a_loosening(self):
+        from clearship.policy import Policy, loosenings
+        import tomllib
+        old = Policy.parse(tomllib.loads(self.base_policy.replace("min_trials = 2\n", 'min_trials = 2\nrequired_stage = "shadow"\n[budgets]\np95_latency_ms = 500\n')))
+        new = Policy.parse(tomllib.loads(self.base_policy.replace("min_trials = 2\n", "min_trials = 2\n[budgets]\np95_latency_ms = 600\n")))
+        self.assertEqual(loosenings(old, new), ["required_stage", "budgets:p95_latency_ms"])
