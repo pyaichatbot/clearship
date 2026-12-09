@@ -9,39 +9,31 @@ every later step that produces evidence is checked against that same policy.**
 The article names "a bar that keeps moving" as a common reason go-live slips.
 Clearship exists to keep the bar fixed and visible.
 
-## Coverage by step
+<iframe src="../.archify/workflow-fde-fixed-bar-20261209-101740/fde-fixed-bar.html" title="One fixed bar through the FDE process" width="100%" height="760" loading="lazy" style="border: 0;"></iframe>
 
-| Phase | Step | Clearship role | Status |
-| --- | --- | --- | --- |
-| Prioritize | 1. Prioritize the use case | Out of scope. | Non-goal |
-| Discover and design | 2. Discover (SMEs, baseline metrics, ARD) | Out of scope. Baseline metrics feed step 10 comparisons. | Non-goal |
-| | 3. Design architecture | Out of scope. | Non-goal |
-| | 4. Design platform (MCP servers, runtime) | Out of scope. | Non-goal |
-| | 5. Acceptance criteria | `agent-release.toml` is the written criteria: accuracy target, critical errors, and later error-cost tiers, slices, and cost and latency budgets. Policy changes are detected and need named approval. | v0.1 partial, completed in v0.3–v0.4 |
-| Build and prove | 6. Prototype | Out of scope. | Non-goal |
-| | 7. Create evals (golden set) | Validates evidence against a locked, versioned case manifest, a held-out suite, and production-proportion slices. Does not run graders. | v0.1 partial, completed in v0.3 |
-| | 8. Hillclimb | Report-only mode gives a per-change decision and a diff against the last approved baseline. Multi-trial evidence exposes flaky cases. | v0.3 |
-| | 9. Set up prod | Out of scope. Deployment identity is recorded in the release manifest. | v0.5 |
-| | 10. Shadow mode | Shadow results enter as evidence with `stage = "shadow"`, graded on the same rubric as the current process. Policy can require shadow evidence and a minimum comparison against the human baseline before promotion. | v0.6 |
-| Go live | 11. Sign-off | The release manifest names one decision owner, the operating owners, and a specific rollback trigger, and binds them to the evidence digests. Promotion blocks when any is missing. | v0.5–v0.6 |
-| Sustain | 12. Roll out | Out of scope. The manifest records the rollout mode and initial human review level. | Recorded only |
-| | 13. Maintain | The same gate runs on every change, including model upgrades and prompt or tool changes. New production errors flow back into the golden set as new dataset versions. | v0.2 onward |
+[Open the interactive diagram](../.archify/workflow-fde-fixed-bar-20261209-101740/fde-fixed-bar.html) ·
+[Diagram source](../.archify/workflow-fde-fixed-bar-20261209-101740/candidate.json)
 
-## Article pitfalls the gate catches
+## Steps Clearship checks
 
-| Pitfall in the article | Check |
-| --- | --- |
-| Moving acceptance bars | Policy digest and threshold diff against the last approved policy. A loosened threshold in the same change as the agent blocks until a named approver accepts it. |
-| Synthetic or historical-only eval data | Evidence declares a `source` per suite (`production-snapshot`, `synthetic`, `shadow`). Policy can require a minimum share from production snapshots. |
-| Tuning to the eval set instead of the task | A held-out suite produced by a protected job, reported separately, with its own threshold. A large gap between dev and held-out pass rates is flagged. |
-| Unclear decision ownership | One named decision owner in the release manifest. |
-| Late security review | Out of scope for the gate. The manifest can record the review reference as a required field. |
-| Building agents for deterministic work | Out of scope. |
+| Step | What Clearship does | Status |
+| --- | --- | --- |
+| 5. Acceptance criteria | `agent-release.toml` holds the bar: accuracy target and critical cases (v0.1); severity weights, slice thresholds, and a locked case set (v0.3). Blocking a loosened policy until a named approver accepts it comes in v0.4; cost and latency budgets in v0.6. | Available, extended in v0.4 and v0.6 |
+| 7. Create evals | Checks evidence against the locked case set and per-slice thresholds. Does not run graders. A separate held-out suite comes in v0.4. | Available in v0.3 |
+| 8. Hillclimb | `--report-only` gives a decision per change. `--baseline` lists newly failing and newly passing cases. Multiple trials expose flaky cases; a flaky critical case blocks. | Available in v0.3 |
+| 10. Shadow mode | Shadow results enter as evidence with `stage = "shadow"`, graded on the same rubric, and policy can require them before promotion. | Planned for v0.6 |
+| 11. Sign-off | A release manifest names one decision owner and a rollback trigger, bound to the evidence digests. Promotion blocks when either is missing. | Planned for v0.5 |
+| 13. Maintain | The same gate runs on every change, including model, prompt, and tool changes. | Available since v0.2 |
 
-## What stays outside
+Steps 1–4, 6, 9 and 12 (prioritizing, discovery, architecture and platform
+design, prototyping, production setup, and rollout) stay in your own tools.
+Clearship reads their outputs only as evidence.
 
-Use case prioritization, the agent requirement document, prototyping, MCP and
-runtime platform design, graders, and rollout control belong to the adopter's
-own tools. Clearship reads their outputs as evidence. That keeps the project
-small enough to be trusted as a gate, which is the property that makes it
-useful.
+## Pitfalls from the article
+
+| Pitfall | Check | Status |
+| --- | --- | --- |
+| Moving acceptance bar | Every report records the policy digest; a locked case set blocks a dropped case. A loosened threshold blocks until a named approver accepts it. | Digest and lock in v0.3; approval in v0.4 |
+| Tuning to the eval set | A held-out suite from a protected job, with its own threshold and a dev versus held-out gap warning. | Planned for v0.4 |
+| Unclear decision ownership | One named decision owner in the release manifest. | Planned for v0.5 |
+| Synthetic or historical-only data | Evidence declares a `source`; policy can require a minimum share from production snapshots. | Planned for v0.6 |

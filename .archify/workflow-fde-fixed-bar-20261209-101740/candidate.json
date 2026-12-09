@@ -1,0 +1,287 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "One fixed bar through the FDE process",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "output": ".archify/workflow-fde-fixed-bar-20261209-101740/fde-fixed-bar.html",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Your process"
+        },
+        "security": {
+          "label": "The bar"
+        },
+        "backend": {
+          "label": "Clearship check"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "process",
+      "label": "FDE process (article)"
+    },
+    {
+      "id": "clearship",
+      "label": "Clearship"
+    },
+    {
+      "id": "pitfall",
+      "label": "Moving bar",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "prioritize",
+      "label": "Prioritize",
+      "fromCol": 0,
+      "toCol": 0
+    },
+    {
+      "id": "design",
+      "label": "Discover and design",
+      "fromCol": 1,
+      "toCol": 2,
+      "variant": "emphasis"
+    },
+    {
+      "id": "build",
+      "label": "Build and prove",
+      "fromCol": 3,
+      "toCol": 4
+    },
+    {
+      "id": "live",
+      "label": "Go live and sustain",
+      "fromCol": 5,
+      "toCol": 5
+    }
+  ],
+  "groups": [
+    {
+      "id": "thread",
+      "label": "Same policy at every evidence step",
+      "lane": "clearship",
+      "fromCol": 2,
+      "toCol": 5,
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "s1",
+    "s2",
+    "s5",
+    "policy",
+    "g_build",
+    "g_shadow",
+    "g_live"
+  ],
+  "nodes": [
+    {
+      "id": "s1",
+      "lane": "process",
+      "col": 0,
+      "type": "external",
+      "label": "1 Prioritize",
+      "sublabel": "pick the use case"
+    },
+    {
+      "id": "s2",
+      "lane": "process",
+      "col": 1,
+      "type": "external",
+      "label": "2-4 Discover",
+      "sublabel": "SMEs, architecture, platform"
+    },
+    {
+      "id": "s5",
+      "lane": "process",
+      "col": 2,
+      "type": "security",
+      "label": "5 Acceptance criteria",
+      "sublabel": "agreed with SMEs"
+    },
+    {
+      "id": "s6",
+      "lane": "process",
+      "col": 3,
+      "type": "external",
+      "label": "6-8 Prototype, evals",
+      "sublabel": "golden set, hillclimb"
+    },
+    {
+      "id": "s9",
+      "lane": "process",
+      "col": 4,
+      "type": "external",
+      "label": "9-10 Prod, shadow",
+      "sublabel": "same rubric as today"
+    },
+    {
+      "id": "s11",
+      "lane": "process",
+      "col": 5,
+      "type": "external",
+      "label": "11-13 Sign-off, run",
+      "sublabel": "roll out, maintain"
+    },
+    {
+      "id": "policy",
+      "lane": "clearship",
+      "col": 2,
+      "type": "security",
+      "label": "agent-release.toml",
+      "sublabel": "versioned policy \u00b7 since v0.1"
+    },
+    {
+      "id": "g_build",
+      "lane": "clearship",
+      "col": 3,
+      "type": "backend",
+      "label": "Check eval evidence",
+      "sublabel": "trials, slices, locked set \u00b7 v0.3"
+    },
+    {
+      "id": "g_shadow",
+      "lane": "clearship",
+      "col": 4,
+      "type": "backend",
+      "label": "Check shadow evidence",
+      "sublabel": "stage = shadow \u00b7 planned v0.6"
+    },
+    {
+      "id": "g_live",
+      "lane": "clearship",
+      "col": 5,
+      "type": "backend",
+      "label": "Check every change",
+      "sublabel": "model, prompt, tool \u00b7 since v0.2"
+    },
+    {
+      "id": "loosen",
+      "lane": "pitfall",
+      "col": 3,
+      "type": "external",
+      "label": "Threshold loosened",
+      "sublabel": "in the same change"
+    },
+    {
+      "id": "approve",
+      "lane": "pitfall",
+      "col": 4,
+      "type": "security",
+      "label": "Blocked",
+      "sublabel": "until a named approver \u00b7 planned v0.4"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-s1-s2",
+      "from": "s1",
+      "to": "s2"
+    },
+    {
+      "id": "e-s2-s5",
+      "from": "s2",
+      "to": "s5"
+    },
+    {
+      "id": "e-s5-s6",
+      "from": "s5",
+      "to": "s6"
+    },
+    {
+      "id": "e-s6-s9",
+      "from": "s6",
+      "to": "s9"
+    },
+    {
+      "id": "e-s9-s11",
+      "from": "s9",
+      "to": "s11"
+    },
+    {
+      "id": "e-s5-policy",
+      "from": "s5",
+      "to": "policy",
+      "label": "written as",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-policy-build",
+      "from": "policy",
+      "to": "g_build",
+      "label": "same bar",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-build-shadow",
+      "from": "g_build",
+      "to": "g_shadow",
+      "label": "same bar",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-shadow-live",
+      "from": "g_shadow",
+      "to": "g_live",
+      "label": "same bar",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-s6-build",
+      "from": "s6",
+      "to": "g_build",
+      "label": "evidence",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-s9-shadow",
+      "from": "s9",
+      "to": "g_shadow",
+      "label": "evidence",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-s11-live",
+      "from": "s11",
+      "to": "g_live",
+      "label": "evidence",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e-loosen-approve",
+      "from": "loosen",
+      "to": "approve",
+      "label": "policy diff",
+      "variant": "security",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Clearship owns",
+      "items": [
+        "The step 5 bar, as a versioned file",
+        "A pass, block, or error for each evidence step"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Your tools own",
+      "items": [
+        "Prioritizing, design, prototyping, graders",
+        "Production setup and rollout control"
+      ]
+    }
+  ]
+}

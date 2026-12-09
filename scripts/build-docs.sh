@@ -13,6 +13,7 @@ sed -e 's#](docs/#](#g' -e "s#](LICENSE)#]($repo/LICENSE)#g" \
     -e "s#](AGENTS.md)#]($repo/AGENTS.md)#g" README.md > .docs-build/index.md
 find .docs-build -name '*.md' -exec sed -i.bak \
     -e 's#](\.\./\.archify/#](diagrams/#g' \
+    -e 's#src="\.\./\.archify/#src="../diagrams/#g' \
     -e "s#](\.\./gitlab/#]($repo/gitlab/#g" \
     -e "s#](\.\./templates/#]($repo/templates/#g" \
     -e "s#](\.\./examples/#]($repo/examples/#g" \
