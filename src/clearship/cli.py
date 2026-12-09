@@ -183,6 +183,10 @@ def _adapt(args):
                 records, args.candidate, args.dataset, args.evaluator, args.id_field, args.pass_field,
                 args.score_field, min_score, args.severity_field, args.slices_field, text=suffix == ".csv",
             )
+        elif args.tool == "deepeval":
+            if args.scorer is not None:
+                raise InputError("--scorer applies only to inspect")
+            evidence = adapters.deepeval(_load_json(args.input.read_bytes()), args.candidate, args.dataset, args.evaluator)
         elif args.tool == "promptfoo":
             data = _load_json(args.input.read_bytes())
             if args.scorer is not None:
@@ -224,9 +228,9 @@ def main(argv=None):
     check.add_argument("--baseline", type=Path, help="last approved JSON report for case-level regression diff")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
     adapt = subcommands.add_parser("adapt", help="convert eval-tool output into schema v2 evidence")
-    adapt.add_argument("tool", choices=["promptfoo", "inspect", "rows"])
+    adapt.add_argument("tool", choices=["promptfoo", "inspect", "deepeval", "rows"])
     adapt.add_argument("--input", type=Path, required=True,
-                       help="promptfoo results.json, Inspect JSON log, or rows as .json array, .jsonl or .csv")
+                       help="promptfoo results.json, Inspect JSON log, DeepEval saved test run, or rows as .json array, .jsonl or .csv")
     adapt.add_argument("--candidate", required=True, help="evaluated revision")
     adapt.add_argument("--dataset", required=True, help="dataset identifier, matching the policy")
     adapt.add_argument("--evaluator", required=True, help="evaluator identifier and version")

@@ -52,6 +52,6 @@ tool" template and attach the sample export.
 | --- | --- |
 | promptfoo | Dedicated adapter, `clearship adapt promptfoo`, checked against real runs. |
 | Inspect AI | Dedicated adapter, `clearship adapt inspect`, checked against real runs. |
-| DeepEval 4.3.7 | No preset. Its saved test run (`DEEPEVAL_RESULTS_FOLDER`) is one JSON object with a `testCases` array, which `adapt rows` does not read. |
+| DeepEval 4.3.7 | Dedicated adapter, `clearship adapt deepeval`, checked against a real offline run. Its saved test run nests results in a `testCases` array, so it needs the adapter rather than a preset. |
 
 Clearship documents only tools it has checked this way.

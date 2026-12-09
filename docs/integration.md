@@ -38,10 +38,10 @@ report; it does not alter the policy decision. Keep the baseline report from a
 prior schema v2 run on the same dataset. In the Action, set the `baseline`
 input; the PR comment then lists newly failing and newly passing cases.
 
-### promptfoo and Inspect AI
+### promptfoo, Inspect AI and DeepEval
 
-`clearship adapt` turns promptfoo or Inspect AI output into schema v2
-evidence. Each repeat or epoch becomes one trial.
+`clearship adapt` turns promptfoo, Inspect AI or DeepEval output into schema v2
+evidence. Each repeat, epoch or same-named DeepEval test case becomes one trial.
 
 ```sh
 promptfoo eval --repeat 3 --output results.json
@@ -51,12 +51,17 @@ clearship adapt promptfoo --input results.json --candidate "$EVALUATED_REVISION"
 inspect eval task.py --epochs 3 --log-format json --log-dir logs
 clearship adapt inspect --input logs/<log>.json --candidate "$EVALUATED_REVISION" \
   --dataset merchant-onboarding-v2 --evaluator inspect-onboarding-v1 --output evidence.json
+
+DEEPEVAL_RESULTS_FOLDER=deepeval-results python run_evals.py   # calls deepeval evaluate(...)
+clearship adapt deepeval --input deepeval-results/test_run_<timestamp>.json --candidate "$EVALUATED_REVISION" \
+  --dataset merchant-onboarding-v2 --evaluator deepeval-onboarding-v1 --output evidence.json
 ```
 
 | Tool | Case ID | Pass | Severity and slices |
 | --- | --- | --- | --- |
 | promptfoo | `metadata.id` on every test; required | `success` per result row | `metadata.severity`, `metadata.slices` |
 | Inspect AI | sample `id`; required | score `C`/`I`, `true`/`false`, or `1`/`0` from the only scorer or `--scorer` | sample `metadata.severity`, `metadata.slices` |
+| DeepEval | `LLMTestCase(name=...)`; required, DeepEval's default `test_case_<n>` is refused | test case `success` (every metric passed) | `additional_metadata` `severity`, `slices` |
 
 The adapter never derives a case ID from a row position, so reordering tests
 keeps locked case sets and baseline diffs stable. It exits 2 with a fix when an
@@ -67,7 +72,10 @@ checked against real offline runs: promptfoo 0.127.0 (`echo` provider,
 `--repeat 3`) and Inspect AI 0.3.296 (`mockllm`, `--epochs 3`). Repeats and
 epochs became trials, `severity` and `slices` metadata carried over, and two
 prompts in one promptfoo file or a missing `metadata.id` failed with a clear
-error. Inspect writes binary `.eval` logs by default; pass `--log-format json`
+error. DeepEval 4.3.7 was run offline with a deterministic custom metric and no
+API keys: test cases sharing a `name` became trials, metadata carried over, and
+an unnamed case failed with a clear error. Conversational test cases and test
+cases whose metric errored are refused. Inspect writes binary `.eval` logs by default; pass `--log-format json`
 or convert with `inspect log convert --to json --output-dir <dir>`.
 
 ### Any other tool: result rows
@@ -101,8 +109,8 @@ and lists the presets that ship.
 
 Rows with the same ID become trials of one case. The field names above are
 examples; use the names in your export. Export one candidate per
-file. The adapter does not call any tool's API. Only promptfoo and Inspect AI
-have been checked against real runs.
+file. The adapter does not call any tool's API. Only promptfoo, Inspect AI and
+DeepEval have been checked against real runs, each through its own adapter.
 
 ## GitHub Actions
 
