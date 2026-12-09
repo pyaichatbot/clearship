@@ -184,7 +184,7 @@ Provider references: [CI/CD components](https://docs.gitlab.com/ci/components/),
 | Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
 | GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
 | GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
-| Public package installation | Wait for maintainer release approval, or use a reviewed local wheel. | PyPI holds a name-reservation placeholder only (0.0.1), with no functional release. The Action is on the GitHub Marketplace as of v0.2.0. |
+| Public package installation | `python -m pip install clearship==0.2.1`, pinned to the exact version. | Published on PyPI as 0.2.1 (same code as v0.2.0). The Action is on the GitHub Marketplace as of v0.2.0. |
 
 ## Move from report to enforcement
 
