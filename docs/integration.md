@@ -252,7 +252,9 @@ policy, approval, or held-out evidence.
    GitHub, check out the pull-request base SHA into a separate path and pass
    `approved-policy: base/agent-release.toml`; pass the head copy as `policy`.
    On GitLab, fetch `$CI_MERGE_REQUEST_TARGET_BRANCH_SHA` into a separate path
-   and set `approved_policy_path`.
+   and set `approved_policy_path`. The default slim Python image has no `git`;
+   use an image with `git`, or read the file from storage the MR cannot write,
+   such as a read-only runner mount.
 2. **Approval.** Produce `approval.json` in a job that runs only after a
    protected approval: a GitHub environment with required reviewers, or a
    GitLab protected environment or manual job limited to release owners. Write
@@ -265,9 +267,9 @@ policy, approval, or held-out evidence.
 
 ### Platform capability matrix
 
-Each entry names the platform feature the recipe relies on. None has been
-verified end to end on a live repository yet; treat them as needing live
-validation before you make the gate required.
+Each entry names the platform feature the recipe relies on. The rows marked
+in [Live validation](#live-validation-2026-12-09) ran end to end; the others
+still need validation on your tier before you make the gate required.
 
 | Capability | GitHub Free (public) | GitHub Team/Enterprise | GitLab Free | GitLab Premium/Ultimate |
 | --- | --- | --- | --- | --- |
@@ -276,6 +278,43 @@ validation before you make the gate required.
 | Protected approval for `policy-approval` | Environment reviewers (public repos) | Environment reviewers | Manual job on a protected branch | Protected environments with approval rules |
 | Separate held-out producer | Separate job and secrets | Same, plus environment secrets | Separate job, protected variables | Same |
 | Merge queue or train support | `merge_group` path, unverified | Same | Not applicable | Merge trains, unverified |
+
+### Live validation (2026-12-09)
+
+Run on a public GitHub repository (Free, ruleset requiring the gate) and a
+self-managed GitLab CE 19.6 instance, with v0.6 and the same policy and
+fixtures on both. Results were identical on the two platforms.
+
+| Change in the pull or merge request | Gate | Rule |
+| --- | --- | --- |
+| Agent change with re-run shadow evidence | pass (0) | all |
+| Policy loosened (`min_pass_percent` 80 → 70) | block (1) | `policy_change` |
+| Evidence file deleted | error (2) | missing evidence |
+| Agent changed after the evaluation ran | error (2) | candidate mismatch |
+| Offline evidence where `required_stage = "shadow"` | block (1) | `required_stage` |
+| Slower, and trails the current process | block (1) | `budget:p95_latency_ms`, `human_baseline` |
+| Gate config edited to drop the approved policy, policy loosened | **pass (0)** | none |
+
+Promotion by digest: the approved digest deployed; a replacement digest
+failed with `artifact` and a different model with `model_id`, and neither
+reached the deploy step. A dispatch from a non-default branch was skipped.
+
+The last gate row is the limit of this setup, not a Clearship bug. When the
+change can edit the gate's own configuration, it can remove
+`approved-policy` and pass. GitHub runs `pull_request` workflows from the
+pull request, and blocks `pull_request_target` on public repositories unless
+an Actions policy allows it. GitLab MR pipelines use the source branch's
+`.gitlab-ci.yml`. Close it before you rely on the moving-bar guard:
+
+- **GitHub.** Run the gate from the base branch (`pull_request_target` with an
+  Actions policy that allows it, or an organization required workflow), or
+  require code-owner review for `.github/workflows/` and the policy file.
+- **GitLab.** Use a pipeline execution policy or compliance pipeline
+  (Ultimate), or require code-owner approval for `.gitlab-ci.yml` and the
+  policy file (Premium).
+
+The demo's evidence came from files committed in the change, and the held-out
+job stamped a stored result. In production, produce both in trusted jobs.
 
 ## Promote by digest (v0.6)
 
@@ -311,8 +350,9 @@ include:
 
 Put `required_stage = "shadow"` in the production policy, so a release built
 only on offline evidence cannot get a passing report to put in its manifest.
-Fetching the release bundle and the deploy command are yours. Both platforms
-still need validation against a live repository and deployment target.
+Fetching the release bundle and the deploy command are yours. The verify step
+ran live on both platforms (see above); a real deployment target is still
+unvalidated.
 
 ## Migration boundaries
 
