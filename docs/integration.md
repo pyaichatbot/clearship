@@ -28,25 +28,47 @@ Markdown summary. Remove it before making the job a required check.
 
 ## GitHub Actions
 
-The v0.2 reference is split into two workflows:
+The `pyaichatbot/clearship` Action is the gate. Add it after the step that
+produces evidence:
+
+```yaml
+- uses: pyaichatbot/clearship@<full-commit-sha>
+  with:
+    policy: trusted/agent-release.toml
+    evidence: ${{ runner.temp }}/evidence.json
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `policy` | required | Acceptance policy, read from a protected revision. |
+| `evidence` | required | Evidence JSON from your evaluator. |
+| `candidate` | PR head SHA, else `github.sha` | Revision the evidence must name. |
+| `report-only` | `false` | Report a block without failing the job. |
+| `upload` | `true` | Upload the JSON decision for the publisher. |
+| `artifact-name` | `clearship-decision-<run attempt>` | Artifact name for the decision. |
+| `python` | `python3` | Interpreter, 3.11 or later. Nothing is installed. |
+
+Outputs are `decision` (`pass`, `block` or `error`), `exit-code` (0, 1 or 2)
+and `report`. The Action runs the CLI bundled at the pinned commit with
+`python -P`, so files in the workspace cannot shadow its modules. A block fails
+the step with exit 1, and an execution error fails it with exit 2.
+
+The reference is split into two workflows:
 
 - [Gate workflow](../examples/consumers/github/.github/workflows/clearship-gate.yml)
   uses only `contents: read`. It checks out the pull-request base SHA for the
-  policy and an explicit approved Clearship source SHA into a separate path,
-  then checks out the pull-request head for fixture data,
-  binds the evidence to the actual pull-request SHA, and installs the locally
-  built wheel without a package index. The fixture producer does not execute
-  candidate application code. The demo fixture is read from the pull-request
-  head, so the PR author controls it: it is demo-only, and a real setup needs a
-  trusted evidence producer. Replace `candidate-fixture.json` with the
-  contents of `blocked.json` to replay a block, then restore it to replay a
-  pass. Its JSON decision artifact is run-attempt scoped. Markdown goes to
-  the step summary.
+  policy and the pull-request head for fixture data, binds the evidence to the
+  actual pull-request SHA, and runs the Action. The fixture producer does not
+  execute candidate application code. The demo fixture is read from the
+  pull-request head, so the PR author controls it: it is demo-only, and a real
+  setup needs a trusted evidence producer. Replace `candidate-fixture.json`
+  with the contents of `blocked.json` to replay a block, then restore it to
+  replay a pass. Markdown goes to the step summary.
 - [Publisher workflow](../examples/consumers/github/.github/workflows/clearship-publish.yml)
   runs on `workflow_run`, serializes updates per pull request, and grants
-  `pull-requests: write` only to that downstream job. Replace its action ref
-  placeholder with the full reviewed Clearship commit SHA. It posts a
-  validated decision comment. Require the upstream job status separately.
+  `pull-requests: write` only to that downstream job. It uses the
+  `pyaichatbot/clearship/publish` Action from the same pinned commit and posts
+  a validated decision comment. Require the upstream job status separately.
 
 Copy the workflow pair into the consumer repository. Adjust the policy path
 and fixture producer for that repository's protected policy and evaluator
@@ -66,11 +88,9 @@ cp examples/consumers/github/.github/workflows/*.yml /path/to/consumer/.github/w
 cp -R examples/merchant-onboarding /path/to/consumer/examples/
 ```
 
-The Action and package have not been published. The example builds a trusted
-wheel from the separately checked-out approved Clearship commit. It can be
-replayed before a public PyPI release. Pin the tested publisher revision
-before using it. Keep the publishing workflow on the repository's protected
-default branch. Never check out or execute pull-request code in the
+The Action has no Marketplace release yet; reference a reviewed full commit
+SHA. Keep the publishing workflow on the repository's protected default branch.
+Never check out or execute pull-request code in the
 `workflow_run` job. The consuming repository controls the upstream gate
 workflow. Protect that configuration and the policy for central enforcement.
 

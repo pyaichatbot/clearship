@@ -1,30 +1,108 @@
-name: Clearship PR decision publisher
-description: Publish a completed Clearship decision from a trusted workflow_run event
+name: Clearship release gate
+description: Block an AI agent change when its eval evidence misses the agreed acceptance policy. One deterministic, dependency-free check.
+author: pyaichatbot
 branding:
   icon: shield
   color: green
 inputs:
-  token:
+  policy:
     description: >-
-      Token with pull-requests write permission. Defaults to GITHUB_TOKEN; the
-      existing comment is matched only when it was posted as github-actions[bot].
+      Path to the acceptance policy (agent-release.toml). Read it from a
+      protected revision, such as a checkout of the pull request base.
+    required: true
+  evidence:
+    description: Path to the evidence JSON produced by your evaluator.
+    required: true
+  candidate:
+    description: >-
+      Revision the evidence must name. Defaults to the pull request head SHA,
+      or the pushed commit SHA outside pull requests.
     required: false
-    default: ${{ github.token }}
+    default: ''
+  report-only:
+    description: Report a block without failing the job. Use during calibration.
+    required: false
+    default: 'false'
+  upload:
+    description: >-
+      Upload the JSON decision as an artifact so the companion publisher
+      (pyaichatbot/clearship/publish) can post a pull request comment.
+    required: false
+    default: 'true'
   artifact-name:
-    description: Exact artifact name uploaded by the gate workflow
+    description: Artifact name for the JSON decision.
     required: false
-    default: clearship-decision
-  workflow-name:
-    description: Exact upstream gate workflow name
+    default: clearship-decision-${{ github.run_attempt }}
+  python:
+    description: Python 3.11 or later used to run Clearship. No packages are installed.
     required: false
-    default: Clearship Gate
+    default: python3
+outputs:
+  decision:
+    description: pass, block, or error.
+    value: ${{ steps.check.outputs.decision }}
+  exit-code:
+    description: 0 for pass or report-only block, 1 for block, 2 for an execution error.
+    value: ${{ steps.check.outputs.exit-code }}
+  report:
+    description: Path to the JSON decision report.
+    value: ${{ steps.check.outputs.report }}
 runs:
   using: composite
   steps:
+    - id: check
+      shell: bash
+      env:
+        CLEARSHIP_POLICY: ${{ inputs.policy }}
+        CLEARSHIP_EVIDENCE: ${{ inputs.evidence }}
+        CLEARSHIP_CANDIDATE: ${{ inputs.candidate || github.event.pull_request.head.sha || github.sha }}
+        CLEARSHIP_REPORT_ONLY: ${{ inputs.report-only }}
+        CLEARSHIP_PYTHON: ${{ inputs.python }}
+      run: |
+        set -u
+        out="$RUNNER_TEMP/clearship-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        mkdir -p "$out"
+        report="$out/clearship-report.json"
+        markdown="$out/clearship-report.md"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        if ! "$CLEARSHIP_PYTHON" -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+          echo "::error title=Clearship::Python 3.11 or later is required. Set the python input or add actions/setup-python."
+          echo "decision=error" >> "$GITHUB_OUTPUT"
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        args=(check --policy "$CLEARSHIP_POLICY" --evidence "$CLEARSHIP_EVIDENCE"
+              --candidate "$CLEARSHIP_CANDIDATE" --report "$report" --markdown "$markdown")
+        if [ "$CLEARSHIP_REPORT_ONLY" = "true" ]; then
+          args+=(--report-only)
+        fi
+        # -P keeps the workspace (which may hold candidate files) off sys.path.
+        status=0
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" "$CLEARSHIP_PYTHON" -P -m clearship "${args[@]}" || status=$?
+        decision=error
+        if [ -f "$report" ]; then
+          decision=$("$CLEARSHIP_PYTHON" -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["decision"])' "$report" 2>/dev/null || echo error)
+          echo "report-present=true" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -f "$markdown" ]; then
+          cat "$markdown" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        echo "decision=$decision" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$status" >> "$GITHUB_OUTPUT"
+    - if: inputs.upload == 'true' && steps.check.outputs.report-present == 'true' && steps.check.outputs.decision != 'error'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.check.outputs.report }}
+        if-no-files-found: error
+        retention-days: 3
     - shell: bash
       env:
-        INPUT_TOKEN: ${{ inputs.token }}
-        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
-        INPUT_WORKFLOW_NAME: ${{ inputs.workflow-name }}
+        CLEARSHIP_DECISION: ${{ steps.check.outputs.decision }}
+        CLEARSHIP_EXIT: ${{ steps.check.outputs.exit-code }}
       run: |
-        python3 -I "$GITHUB_ACTION_PATH/src/clearship/github_action.py"
+        case "$CLEARSHIP_EXIT" in
+          0) echo "Clearship decision: $CLEARSHIP_DECISION" ;;
+          1) echo "::error title=Clearship::Release blocked by the acceptance policy. See the job summary."; exit 1 ;;
+          *) echo "::error title=Clearship::Clearship could not evaluate the evidence (exit $CLEARSHIP_EXIT)."; exit 2 ;;
+        esac

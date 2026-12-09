@@ -1,0 +1,27 @@
+name: Clearship PR decision publisher
+description: Post a completed Clearship decision as a pull request comment from a trusted workflow_run event
+inputs:
+  token:
+    description: >-
+      Token with pull-requests write permission. Defaults to GITHUB_TOKEN; the
+      existing comment is matched only when it was posted as github-actions[bot].
+    required: false
+    default: ${{ github.token }}
+  artifact-name:
+    description: Exact artifact name uploaded by the gate workflow
+    required: false
+    default: clearship-decision-${{ github.event.workflow_run.run_attempt }}
+  workflow-name:
+    description: Exact upstream gate workflow name
+    required: false
+    default: Clearship Gate
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        INPUT_WORKFLOW_NAME: ${{ inputs.workflow-name }}
+      run: |
+        python3 -I "$GITHUB_ACTION_PATH/../src/clearship/github_action.py"

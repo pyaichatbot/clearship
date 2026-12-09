@@ -1,0 +1,55 @@
+name: Action self-test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pass
+        uses: ./
+        with:
+          policy: examples/merchant-onboarding/agent-release.toml
+          evidence: examples/merchant-onboarding/passing.json
+          candidate: mock-passing
+          artifact-name: selftest-pass-${{ github.run_attempt }}
+      - id: block
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: examples/merchant-onboarding/agent-release.toml
+          evidence: examples/merchant-onboarding/blocked.json
+          candidate: mock-blocked
+          upload: 'false'
+      - id: report-only
+        uses: ./
+        with:
+          policy: examples/merchant-onboarding/agent-release.toml
+          evidence: examples/merchant-onboarding/blocked.json
+          candidate: mock-blocked
+          report-only: 'true'
+          upload: 'false'
+      - id: stale
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: examples/merchant-onboarding/agent-release.toml
+          evidence: examples/merchant-onboarding/passing.json
+          candidate: a-different-revision
+          upload: 'false'
+      - name: Check decisions and exit codes
+        env:
+          RESULTS: >-
+            ${{ steps.pass.outcome }} ${{ steps.pass.outputs.decision }} ${{ steps.pass.outputs.exit-code }}
+            ${{ steps.block.outcome }} ${{ steps.block.outputs.decision }} ${{ steps.block.outputs.exit-code }}
+            ${{ steps.report-only.outcome }} ${{ steps.report-only.outputs.decision }} ${{ steps.report-only.outputs.exit-code }}
+            ${{ steps.stale.outcome }} ${{ steps.stale.outputs.decision }} ${{ steps.stale.outputs.exit-code }}
+        run: |
+          expected="success pass 0 failure block 1 success block 0 failure error 2"
+          echo "got:      $RESULTS"
+          echo "expected: $expected"
+          test "$RESULTS" = "$expected"

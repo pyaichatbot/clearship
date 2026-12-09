@@ -33,7 +33,23 @@ current eval results as [Clearship evidence](docs/contracts.md).
 
 ## Use it in CI
 
-Add the CLI after your evaluator. Start with `--report-only` to see decisions
+On GitHub Actions, add one step after your evaluator:
+
+```yaml
+- uses: pyaichatbot/clearship@<full-commit-sha>  # pin a reviewed commit
+  with:
+    policy: agent-release.toml       # read it from a protected revision
+    evidence: evidence.json          # your evaluator's results
+```
+
+The step fails the job on a block, writes the decision to the job summary, and
+uploads the JSON report so the optional
+[publisher](docs/integration.md#github-actions) can comment on the pull request.
+It needs only Python 3.11 or later on the runner and installs nothing.
+See a [blocked PR](https://github.com/pyaichatbot/clearship-demo/pull/1) and a
+[passing PR](https://github.com/pyaichatbot/clearship-demo/pull/2).
+
+Elsewhere, run the CLI after your evaluator. Start with `--report-only` to see decisions
 on real changes, then enable enforcement where the gate and its inputs are
 controlled by the appropriate maintainers.
 
