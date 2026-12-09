@@ -217,6 +217,25 @@ class CheckTests(unittest.TestCase):
                                    "cases": [{"id": "a", "trials": [True]}]})
         self.assertEqual(evaluate(policy, evidence, "rev")["schema_version"], 2)
 
+    def test_non_integer_schema_versions_are_input_errors(self):
+        base = {"candidate": "rev", "dataset": "d", "evaluator": "e", "cases": [{"id": "a", "trials": [True]}]}
+        for version in (2.0, "2", True, 1.0):
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ValueError, "schema_version"):
+                    Evidence.parse({"schema_version": version, **base})
+                with self.assertRaisesRegex(ValueError, "schema_version"):
+                    Policy.parse({"schema_version": version, "dataset": "d", "min_cases": 1,
+                                  "min_pass_percent": 0, "critical_cases": []})
+
+    def test_float_schema_version_in_evidence_file_exits_2(self):
+        evidence = json.loads((EXAMPLE / "passing.json").read_text())
+        evidence["schema_version"] = 2.0
+        evidence["cases"] = [{"id": case["id"], "trials": [case["passed"]]} for case in evidence["cases"]]
+        path = self.directory / "evidence.json"
+        path.write_text(json.dumps(evidence))
+        status, report, _ = self.check(path, "mock-passing")
+        self.assertEqual((status, report["decision"]), (2, "error"))
+
     def test_v1_malformed_evidence_keeps_v1_error_messages(self):
         path = self.directory / "evidence.json"
         for content in ('{"schema_version": 1}', "[]"):

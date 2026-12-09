@@ -67,8 +67,9 @@ runs:
         CLEARSHIP_PYTHON: ${{ inputs.python }}
       run: |
         set -u
-        out="$RUNNER_TEMP/clearship-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-        mkdir -p "$out"
+        # A fresh directory per step, so several gate steps in one job
+        # (for example a baseline run and a candidate run) never collide.
+        out=$(mktemp -d "$RUNNER_TEMP/clearship-XXXXXXXX")
         report="$out/clearship-report.json"
         markdown="$out/clearship-report.md"
         echo "report=$report" >> "$GITHUB_OUTPUT"

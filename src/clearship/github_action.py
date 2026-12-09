@@ -172,7 +172,7 @@ def _render_report(report):
         raise PublishError("decision report case counts are invalid")
     if not isinstance(rules, list) or len(rules) > 100 or not isinstance(failed, list) or len(failed) > 10000:
         raise PublishError("decision report contains invalid rule or failure lists")
-    evidence_v2 = report.get("schema_version") == 2
+    evidence_v2 = type(report.get("schema_version")) is int and report["schema_version"] == 2
     failed = _case_ids(failed)
     if total - passed != len(failed):
         raise PublishError("decision report counts do not match its failed case IDs")

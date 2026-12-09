@@ -159,7 +159,7 @@ class Evidence:
     def parse(cls, value):
         base = {"schema_version", "candidate", "dataset", "evaluator", "cases"}
         version = value.get("schema_version") if isinstance(value, dict) else None
-        if version == 2:
+        if type(version) is int and version == 2:
             if value.keys() - base - {"case_manifest_sha256"} or base - value.keys():
                 raise InputError(
                     f"evidence must contain {', '.join(sorted(base))} and may contain case_manifest_sha256"

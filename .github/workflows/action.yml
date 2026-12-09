@@ -41,6 +41,31 @@ jobs:
           evidence: examples/merchant-onboarding/passing.json
           candidate: a-different-revision
           upload: 'false'
+      - id: v2-baseline
+        uses: ./
+        with:
+          policy: tests/fixtures/v2/policy.toml
+          evidence: tests/fixtures/v2/passing.json
+          candidate: fixture-revision
+          upload: 'false'
+      - id: v2-flaky
+        continue-on-error: true
+        uses: ./
+        with:
+          policy: tests/fixtures/v2/policy.toml
+          evidence: tests/fixtures/v2/critical-flaky.json
+          candidate: fixture-revision
+          baseline: ${{ steps.v2-baseline.outputs.report }}
+          upload: 'false'
+      - name: Check the v2 baseline diff
+        env:
+          RESULTS: >-
+            ${{ steps.v2-baseline.outcome }} ${{ steps.v2-baseline.outputs.decision }}
+            ${{ steps.v2-flaky.outcome }} ${{ steps.v2-flaky.outputs.decision }} ${{ steps.v2-flaky.outputs.exit-code }}
+          REPORT: ${{ steps.v2-flaky.outputs.report }}
+        run: |
+          test "$RESULTS" = "success pass failure block 1"
+          python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1]))["baseline_diff"]; assert d["newly_failing_case_ids"] == ["critical-document"], d' "$REPORT"
       - name: Check decisions and exit codes
         env:
           RESULTS: >-
