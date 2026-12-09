@@ -41,7 +41,7 @@ sha256sum dist/clearship-0.2.0-py3-none-any.whl
 | Consumer shell flows | GitHub and GitLab fixtures produce pass (0) and block (1). Missing GitLab wheel and evidence produce execution error (2). |
 | Consumer configuration | YAML syntax parsed and fixture shell flows checked locally. This does not prove a live provider accepts the pipeline or enforces its merge setting. |
 | Strict MkDocs build | `./scripts/build-docs.sh` passes in strict mode with the pinned `docs/requirements.txt` toolchain. |
-| Live GitHub PR | Passed on [clearship-demo](https://github.com/pyaichatbot/clearship-demo): PR #1 blocked (merge state BLOCKED, comment edited in place on a second push), PR #2 passed (CLEAN). Action pinned to `71fe43e`. |
+| Live GitHub PR | Passed on [clearship-demo](https://github.com/pyaichatbot/clearship-demo): PR #1 blocked (merge state BLOCKED, comment edited in place), PR #2 passed (CLEAN). First run with the two-workflow reference at `71fe43e`; rerun with the one-step gate Action and `publish` sub-action at `442cba7`. |
 | Live GitLab MR | Passed on self-managed GitLab CE 19.6.3 (Docker, Free tier): component `clearship-check@0.2.0` lints valid; MR !1 failed with exit 1 and "Pipelines must succeed" refused the merge; MR !2 passed and was mergeable. Wheel via read-only runner mount. |
 | GitHub Marketplace, enterprise GitLab tiers, merged-results pipelines | Pending maintainer publication and a Premium or Ultimate instance. |
 
