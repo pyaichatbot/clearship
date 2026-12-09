@@ -62,6 +62,17 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "not pass/fail"):
                 adapters.inspect(data, "e612345", "ds-v2", "inspect-v1")
 
+    def test_inspect_binary_eval_log_gets_a_conversion_hint(self):
+        import contextlib, io
+        with tempfile.TemporaryDirectory() as work:
+            log = Path(work) / "run.eval"
+            log.write_bytes(b"PK\x03\x04\x89binary")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(["adapt", "inspect", "--input", str(log), "--candidate", "r", "--dataset", "d", "--evaluator", "e"])
+        self.assertEqual(status, 2)
+        self.assertIn("inspect log convert --to json --output-dir", stderr.getvalue())
+
     def test_inspect_needs_scorer_choice_when_several_exist(self):
         data = load("inspect.json")
         for sample in data["samples"]:
