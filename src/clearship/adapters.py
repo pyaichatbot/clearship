@@ -102,3 +102,63 @@ def inspect(data, candidate, dataset, evaluator, scorer=None):
             )
         parsed.append((case_id, value in _TRUE, _labels(sample.get("metadata"))))
     return _evidence(parsed, candidate, dataset, evaluator)
+
+
+def _field(record, path):
+    value = record
+    for part in path.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return None
+        value = value[part]
+    return value
+
+
+def rows(records, candidate, dataset, evaluator, id_field, pass_field=None, score_field=None,
+         min_score=None, severity_field=None, slices_field=None, text=False):
+    """Map generic result rows (JSON array, JSONL or CSV) by named fields; repeated IDs are trials.
+
+    `text` marks CSV input, whose values arrive as strings: booleans must be
+    true/false/1/0, scores decimal numbers, and slices `;`-separated.
+    """
+    from fractions import Fraction
+
+    if (pass_field is None) == (score_field is None):
+        raise InputError("give exactly one of --pass-field or --score-field")
+    if score_field is not None and min_score is None:
+        raise InputError("--score-field needs --min-score")
+    if not isinstance(records, list):
+        raise InputError("row input must be a JSON array, JSON lines, or CSV")
+    threshold = Fraction(str(min_score)) if min_score is not None else None
+    parsed = []
+    for index, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            raise InputError(f"row {index} is not an object")
+        case_id = _field(record, id_field)
+        if isinstance(case_id, int) and not isinstance(case_id, bool):
+            case_id = str(case_id)
+        if not isinstance(case_id, str) or not case_id:
+            raise InputError(f"row {index} has no {id_field}; every row needs a stable case ID")
+        if pass_field is not None:
+            value = _field(record, pass_field)
+            if text and value in ("true", "false", "1", "0"):
+                value = value in ("true", "1")
+            if type(value) is not bool:
+                raise InputError(f"row {index} ({case_id}) {pass_field} must be true or false")
+            passed = value
+        else:
+            value = _field(record, score_field)
+            try:
+                if type(value) is bool or not (text and isinstance(value, str) or type(value) in (int, float)):
+                    raise ValueError
+                score = Fraction(str(value).strip())
+            except (ValueError, ZeroDivisionError):
+                raise InputError(f"row {index} ({case_id}) {score_field} must be a number") from None
+            passed = score >= threshold
+        labels = {}
+        if severity_field is not None and _field(record, severity_field) not in (None, ""):
+            labels["severity"] = _field(record, severity_field)
+        if slices_field is not None and _field(record, slices_field) not in (None, ""):
+            value = _field(record, slices_field)
+            labels["slices"] = [part.strip() for part in value.split(";") if part.strip()] if text and isinstance(value, str) else value
+        parsed.append((case_id, passed, labels))
+    return _evidence(parsed, candidate, dataset, evaluator)

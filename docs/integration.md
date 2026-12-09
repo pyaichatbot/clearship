@@ -8,7 +8,11 @@
 2. Check in an `agent-release.toml` policy and install a trusted Clearship
    wheel. Use `--report-only` during calibration; do not make a merge check
    required until you have verified the provider's blocked outcome.
-3. Replay one expected block and one pass. Keep the policy in a protected
+3. Run `clearship doctor --policy agent-release.toml --evidence evidence.json
+   --candidate "$EVALUATED_REVISION"`. It prints one `ok` or `FAIL` line per
+   check (Python version, installed copy, policy, evidence, and whether they
+   fit together) and exits 2 on any failure.
+4. Replay one expected block and one pass. Keep the policy in a protected
    source when it controls a merge decision. Keep evidence and reports free of
    prompts, customer payloads, credentials, and personal data.
 
@@ -60,6 +64,34 @@ ID is missing, a score is not pass/fail, an Inspect log did not finish, or a
 promptfoo file mixes providers or prompts. The mappings follow the promptfoo output
 format version 3 and Inspect log format version 2 docs. They are tested
 against documented shapes and still need confirmation against real runs.
+
+### Any other tool: result rows
+
+Most eval tools and platforms can export results as rows: DeepEval, Ragas,
+Langfuse, Braintrust, LangSmith, Arize Phoenix, Opik, MLflow, Weave, TruLens,
+Giskard, garak and others. `clearship adapt rows` maps such an export by
+field name. It reads a `.json` array, `.jsonl` or `.csv` file.
+
+```sh
+# boolean result per row
+clearship adapt rows --input results.jsonl --id-field test_id --pass-field success \
+  --candidate "$EVALUATED_REVISION" --dataset support-agent-v3 --evaluator deepeval-v1 --output evidence.json
+
+# numeric score per row
+clearship adapt rows --input ragas.csv --id-field case_id --score-field faithfulness --min-score 0.8 \
+  --candidate "$EVALUATED_REVISION" --dataset rag-v2 --evaluator ragas-v1 --output evidence.json
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--id-field` | Required. Stable case ID; use dots for nested JSON fields, such as `input.id`. |
+| `--pass-field` | Boolean result. CSV accepts `true`, `false`, `1`, `0`. |
+| `--score-field` with `--min-score` | Numeric score; a score at or above the minimum passes. Compared exactly. |
+| `--severity-field`, `--slices-field` | Optional labels. CSV slices are `;`-separated. |
+
+Rows with the same ID become trials of one case. Field names depend on how you
+export from each tool; the names above are examples. Export one candidate per
+file. The adapter does not call any tool's API.
 
 ## GitHub Actions
 
