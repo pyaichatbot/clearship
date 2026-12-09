@@ -1,0 +1,18 @@
+{
+  "evalId": "eval-fixture",
+  "results": {
+    "version": 3,
+    "timestamp": "2026-12-09T00:00:00Z",
+    "results": [
+      {"testIdx": 0, "promptIdx": 0, "provider": {"id": "anthropic:messages:candidate"}, "success": true, "score": 1,
+       "testCase": {"description": "missing document", "metadata": {"id": "missing-identity-document", "severity": "critical", "slices": ["high-risk-merchant"]}}},
+      {"testIdx": 0, "promptIdx": 0, "provider": {"id": "anthropic:messages:candidate"}, "success": true, "score": 1,
+       "testCase": {"description": "missing document", "metadata": {"id": "missing-identity-document", "severity": "critical", "slices": ["high-risk-merchant"]}}},
+      {"testIdx": 1, "promptIdx": 0, "provider": {"id": "anthropic:messages:candidate"}, "success": true, "score": 1,
+       "testCase": {"metadata": {"id": "valid-merchant", "severity": "normal"}}},
+      {"testIdx": 1, "promptIdx": 0, "provider": {"id": "anthropic:messages:candidate"}, "success": false, "score": 0,
+       "testCase": {"metadata": {"id": "valid-merchant", "severity": "normal"}}}
+    ],
+    "stats": {"successes": 3, "failures": 1, "errors": 0}
+  }
+}

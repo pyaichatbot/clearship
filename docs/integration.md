@@ -34,6 +34,33 @@ report; it does not alter the policy decision. Keep the baseline report from a
 prior schema v2 run on the same dataset. In the Action, set the `baseline`
 input; the PR comment then lists newly failing and newly passing cases.
 
+### promptfoo and Inspect AI
+
+`clearship adapt` turns promptfoo or Inspect AI output into schema v2
+evidence. Each repeat or epoch becomes one trial.
+
+```sh
+promptfoo eval --repeat 3 --output results.json
+clearship adapt promptfoo --input results.json --candidate "$EVALUATED_REVISION" \
+  --dataset merchant-onboarding-v2 --evaluator promptfoo-onboarding-v1 --output evidence.json
+
+inspect eval task.py --epochs 3 --log-format json --log-dir logs
+clearship adapt inspect --input logs/<log>.json --candidate "$EVALUATED_REVISION" \
+  --dataset merchant-onboarding-v2 --evaluator inspect-onboarding-v1 --output evidence.json
+```
+
+| Tool | Case ID | Pass | Severity and slices |
+| --- | --- | --- | --- |
+| promptfoo | `metadata.id` on every test; required | `success` per result row | `metadata.severity`, `metadata.slices` |
+| Inspect AI | sample `id`; required | score `C`/`I`, `true`/`false`, or `1`/`0` from the only scorer or `--scorer` | sample `metadata.severity`, `metadata.slices` |
+
+The adapter never derives a case ID from a row position, so reordering tests
+keeps locked case sets and baseline diffs stable. It exits 2 with a fix when an
+ID is missing, a score is not pass/fail, an Inspect log did not finish, or a
+promptfoo file mixes providers. The mappings follow the promptfoo output
+format version 3 and Inspect log format version 2 docs. They are tested
+against documented shapes and still need confirmation against real runs.
+
 ## GitHub Actions
 
 The `pyaichatbot/clearship` Action is the gate. Add it after the step that

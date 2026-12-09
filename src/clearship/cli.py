@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
 import math
 import re
@@ -9,6 +10,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from clearship import adapters
 from clearship.policy import Evidence, InputError, Policy, evaluate
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@+-]{0,255}", re.ASCII)
@@ -69,8 +71,42 @@ def _markdown(report):
     return "\n".join(lines) + "\n"
 
 
+def _load_json(data):
+    return json.loads(
+        data, object_pairs_hook=_unique_object, parse_constant=_reject_constant, parse_float=_finite_float
+    )
+
+
+def _adapt(args):
+    try:
+        data = _load_json(args.input.read_bytes())
+        if args.tool == "promptfoo":
+            if args.scorer is not None:
+                raise InputError("--scorer applies only to inspect")
+            evidence = adapters.promptfoo(data, args.candidate, args.dataset, args.evaluator)
+        else:
+            evidence = adapters.inspect(data, args.candidate, args.dataset, args.evaluator, args.scorer)
+        encoded = json.dumps(evidence, indent=2) + "\n"
+        if args.output is None:
+            sys.stdout.write(encoded)
+        else:
+            args.output.write_text(encoded, encoding="utf-8")
+    except RecursionError:
+        print("clearship: input JSON is nested too deeply", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as error:
+        print(f"clearship: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check agent release evidence.")
+    try:
+        version = importlib.metadata.version("clearship")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown (not installed)"
+    parser.add_argument("--version", action="version", version=f"clearship {version}")
     subcommands = parser.add_subparsers(dest="command", required=True)
     check = subcommands.add_parser("check", help="evaluate candidate evidence against a policy")
     check.add_argument("--policy", type=Path, required=True)
@@ -80,7 +116,17 @@ def main(argv=None):
     check.add_argument("--markdown", type=Path, help="also write a Markdown report")
     check.add_argument("--baseline", type=Path, help="last approved JSON report for case-level regression diff")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
+    adapt = subcommands.add_parser("adapt", help="convert eval-tool output into schema v2 evidence")
+    adapt.add_argument("tool", choices=["promptfoo", "inspect"])
+    adapt.add_argument("--input", type=Path, required=True, help="promptfoo results.json or Inspect JSON log")
+    adapt.add_argument("--candidate", required=True, help="evaluated revision")
+    adapt.add_argument("--dataset", required=True, help="dataset identifier, matching the policy")
+    adapt.add_argument("--evaluator", required=True, help="evaluator identifier and version")
+    adapt.add_argument("--scorer", help="Inspect scorer name when a sample has several")
+    adapt.add_argument("--output", type=Path, help="write evidence JSON, defaults to stdout")
     args = parser.parse_args(argv)
+    if args.command == "adapt":
+        return _adapt(args)
     try:
         inputs = {args.policy.resolve(), args.evidence.resolve()}
         if args.baseline is not None:

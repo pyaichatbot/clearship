@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "status": "success",
+  "eval": {"task": "merchant_onboarding", "model": "anthropic/candidate", "dataset": {"name": "merchant-onboarding-v2"}},
+  "samples": [
+    {"id": "missing-identity-document", "epoch": 1, "scores": {"match": {"value": "C"}}, "metadata": {"severity": "critical", "slices": ["high-risk-merchant"]}},
+    {"id": "missing-identity-document", "epoch": 2, "scores": {"match": {"value": "C"}}, "metadata": {"severity": "critical", "slices": ["high-risk-merchant"]}},
+    {"id": "valid-merchant", "epoch": 1, "scores": {"match": {"value": "C"}}, "metadata": {"severity": "normal"}},
+    {"id": "valid-merchant", "epoch": 2, "scores": {"match": {"value": "I"}}, "metadata": {"severity": "normal"}}
+  ]
+}
