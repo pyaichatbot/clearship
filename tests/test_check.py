@@ -494,23 +494,23 @@ class V06Tests(_V2Base):
         with contextlib.redirect_stderr(stderr):
             status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "fixture-revision"])
         self.assertEqual(status, 2)
-        self.assertIn("2 of 3 lack it", stderr.getvalue())
+        self.assertIn("2 of 3 cases lack it", stderr.getvalue())
 
     def test_budget_coverage_uses_measured_cases_above_the_minimum(self):
-        extra = "[budgets]\np95_latency_ms = 1000\nmin_metric_coverage_percent = 60\n"
+        extra = "[budgets]\np95_latency_ms = 1000\nmin_coverage = 0.6\n"
         status, report = self.run_v06(extra, self.evidence(latencies=(100, 200, None)))
         self.assertEqual(status, 0)
         self.assertEqual(self.rule(report, "budget:p95_latency_ms"), {"id": "budget:p95_latency_ms", "passed": True, "actual": 200.0, "required": 1000, "measured_cases": 2})
         self.assertEqual(self.run_v06(extra, self.evidence(latencies=(100, None, None)))[0], 2)  # 33% < 60%
-        self.assertEqual(self.run_v06(extra.replace("= 60", "= 100"), self.evidence(latencies=(100, 200, None)))[0], 2)
+        self.assertEqual(self.run_v06(extra.replace("= 0.6", "= 1"), self.evidence(latencies=(100, 200, None)))[0], 2)
         status, report = self.run_v06(extra, self.evidence())
         self.assertNotIn("measured_cases", self.rule(report, "budget:p95_latency_ms"))  # unchanged when complete
         from clearship.policy import Policy, loosenings
         import tomllib
         base = tomllib.loads(self.base_policy)
         strict = {**base, "budgets": {"p95_latency_ms": 1000}}
-        lenient = {**base, "budgets": {"p95_latency_ms": 1000, "min_metric_coverage_percent": 90}}
-        self.assertEqual(loosenings(Policy.parse(strict), Policy.parse(lenient)), ["budgets:min_metric_coverage_percent"])
+        lenient = {**base, "budgets": {"p95_latency_ms": 1000, "min_coverage": 0.9}}
+        self.assertEqual(loosenings(Policy.parse(strict), Policy.parse(lenient)), ["budgets:min_coverage"])
         self.assertEqual(loosenings(Policy.parse(lenient), Policy.parse(strict)), [])
 
     def test_production_share_budgets_and_human_baseline(self):
@@ -563,6 +563,69 @@ class V06Tests(_V2Base):
             (data if "stage" in bad else data["cases"][0]).update(bad)
             self.assertEqual(self.run_v06("", self.write("bad.json", json.dumps(data)))[0], 2, bad)
         self.assertEqual(self.run_v06('[budgets]\nrps = 1\n', self.evidence())[0], 2)
+
+    def run_weighted(self, table, suite, cases, default=""):
+        name, flag = ("held.json", "--held-out") if suite == "held_out" else ("human.json", "--human-baseline")
+        dataset = "held-out-v1" if suite == "held_out" else "merchant-onboarding-v2"
+        other = self.write(name, json.dumps({"schema_version": 2, "candidate": "fixture-revision", "dataset": dataset,
+                                             "evaluator": "job", "cases": cases}))
+        header = f'\n[held_out]\ndataset = "held-out-v1"\nmin_pass_percent = 70\n' if suite == "held_out" else "\n[human_baseline]\n"
+        policy = self.write("policy.toml", self.base_policy.replace("min_trials = 2\n", "min_trials = 2\n" + default) + header + table)
+        report = self.directory / "report.json"
+        with contextlib.redirect_stderr(io.StringIO()):
+            status = main(["check", "--policy", str(policy), "--evidence", str(V2 / "passing.json"), "--candidate",
+                           "fixture-revision", "--report", str(report), flag, str(other)])
+        return status, json.loads(report.read_text())
+
+    def test_held_out_rate_is_unweighted_unless_weighting_is_severity(self):
+        cases = [{"id": "h0", "trials": [False], "severity": "critical"}] + [
+            {"id": f"h{index}", "trials": [True], "severity": "normal"} for index in range(1, 5)]
+        status, report = self.run_weighted("", "held_out", cases)
+        self.assertEqual((status, self.rule(report, "held_out_pass_percent")["actual"]), (0, 80.0))
+        status, report = self.run_weighted('weighting = "severity"\n', "held_out", cases)
+        self.assertEqual((status, self.rule(report, "held_out_pass_percent")["actual"]), (1, 44.4444))
+        self.assertEqual(report["held_out"]["gap_percent"], 55.5556)  # weighted dev 100 minus weighted held-out
+        del cases[1]["severity"]
+        self.assertEqual(self.run_weighted('weighting = "severity"\n', "held_out", cases)[0], 2)
+        self.assertEqual(self.run_weighted("", "held_out", cases)[0], 0)
+        status, _ = self.run_weighted('weighting = "severity"\n', "held_out", cases, default='default_severity = "normal"\n')
+        self.assertEqual(status, 1)
+        cases[1]["severity"] = "norml"  # a misspelled tier still fails with default_severity set
+        self.assertEqual(self.run_weighted('weighting = "severity"\n', "held_out", cases, default='default_severity = "normal"\n')[0], 2)
+        self.assertEqual(self.run_weighted('weighting = "cases"\n', "held_out", cases)[0], 2)
+
+    def test_human_baseline_weighting_needs_matching_tiers(self):
+        agent = {"critical-document": "critical", "majority-case": "normal", "minority-case": "normal"}
+        cases = [{"id": case_id, "trials": [case_id != "critical-document"], "severity": tier} for case_id, tier in agent.items()]
+        status, report = self.run_weighted('weighting = "severity"\nmax_drop_percent = 50\n', "human", cases)
+        # the current process scores (1 + 1) / (5 + 1 + 1); the candidate passes every case
+        self.assertEqual((status, self.rule(report, "human_baseline")["required"]), (0, 0.0))
+        status, report = self.run_weighted("max_drop_percent = 50\n", "human", cases)
+        self.assertEqual(self.rule(report, "human_baseline")["required"], 16.6667)
+        cases[1]["severity"] = "critical"
+        self.assertEqual(self.run_weighted('weighting = "severity"\n', "human", cases)[0], 2)
+        del cases[1]["severity"]
+        self.assertEqual(self.run_weighted('weighting = "severity"\n', "human", cases)[0], 2)
+
+    def test_weighting_needs_tiers_and_changing_it_is_a_loosening(self):
+        from clearship.policy import InputError, Policy, loosenings
+        import tomllib
+        held = '\n[held_out]\ndataset = "held-out-v1"\nmin_pass_percent = 70\n'
+        plain = tomllib.loads(self.base_policy + held + "\n[human_baseline]\n")
+        weighted = tomllib.loads(self.base_policy + held + 'weighting = "severity"\n\n[human_baseline]\nweighting = "severity"\n')
+        self.assertEqual(loosenings(Policy.parse(plain), Policy.parse(weighted)), ["held_out", "human_baseline"])
+        self.assertEqual(loosenings(Policy.parse(weighted), Policy.parse(plain)), ["held_out", "human_baseline"])
+        no_tiers = {key: value for key, value in weighted.items() if key not in ("severity",)}
+        with self.assertRaisesRegex(InputError, "needs tiers in policy.severity"):
+            Policy.parse(no_tiers)
+
+    def test_min_coverage_is_a_fraction(self):
+        for value in ("1.5", "-0.1", "true", '"0.9"', "90"):
+            status, _ = self.run_v06(f"[budgets]\np95_latency_ms = 1000\nmin_coverage = {value}\n", self.evidence())
+            self.assertEqual(status, 2, value)
+        extra = "[budgets]\np95_latency_ms = 1000\nmin_coverage = 0\n"
+        self.assertEqual(self.run_v06(extra, self.evidence(latencies=(100, None, None)))[0], 0)
+        self.assertEqual(self.run_v06(extra, self.evidence(latencies=(None, None, None)))[0], 2)  # nothing measured
 
     def test_dropping_shadow_requirement_or_raising_budget_is_a_loosening(self):
         from clearship.policy import Policy, loosenings

@@ -45,6 +45,17 @@ def _digest(ids):
     return hashlib.sha256(payload).hexdigest()
 
 
+def _weighting(section, field, severity):
+    value = section.get("weighting")
+    if value is None:
+        return None
+    if value != "severity":
+        raise InputError(f'policy.{field}.weighting must be "severity" (omit it to count each case once)')
+    if not severity:
+        raise InputError(f'policy.{field}.weighting = "severity" needs tiers in policy.severity')
+    return value
+
+
 @dataclass(frozen=True)
 class Policy:
     dataset: str
@@ -150,9 +161,9 @@ class Policy:
             parsed_slices[name] = {"min_cases": count, "min_pass_percent": threshold}
         held_out = value.get("held_out")
         if held_out is not None:
-            known = {"dataset", "min_pass_percent", "min_cases", "evaluator", "max_gap_percent"}
+            known = {"dataset", "min_pass_percent", "min_cases", "evaluator", "max_gap_percent", "weighting"}
             if not isinstance(held_out, dict) or held_out.keys() - known or not {"dataset", "min_pass_percent"} <= held_out.keys():
-                raise InputError("policy.held_out must contain dataset and min_pass_percent and may contain min_cases, evaluator, max_gap_percent")
+                raise InputError("policy.held_out must contain dataset and min_pass_percent and may contain min_cases, evaluator, max_gap_percent, weighting")
             _identifier(held_out["dataset"], "policy.held_out.dataset")
             if held_out["dataset"] == dataset:
                 raise InputError("policy.held_out.dataset must differ from policy.dataset")
@@ -167,6 +178,7 @@ class Policy:
             held_out = {
                 "dataset": held_out["dataset"], "min_pass_percent": held_out["min_pass_percent"], "min_cases": count,
                 "evaluator": held_out.get("evaluator"), "max_gap_percent": held_out.get("max_gap_percent"),
+                "weighting": _weighting(held_out, "held_out", parsed_severity),
             }
         stage = value.get("required_stage")
         if stage is not None and stage not in STAGES:
@@ -176,8 +188,8 @@ class Policy:
             _percentage(share, "policy.min_production_share_percent")
         human = value.get("human_baseline")
         if human is not None:
-            if not isinstance(human, dict) or human.keys() - {"evaluator", "max_drop_percent", "min_shared_cases"}:
-                raise InputError("policy.human_baseline may contain evaluator, max_drop_percent, min_shared_cases")
+            if not isinstance(human, dict) or human.keys() - {"evaluator", "max_drop_percent", "min_shared_cases", "weighting"}:
+                raise InputError("policy.human_baseline may contain evaluator, max_drop_percent, min_shared_cases, weighting")
             if "evaluator" in human:
                 _identifier(human["evaluator"], "policy.human_baseline.evaluator")
             drop = human.get("max_drop_percent", 0)
@@ -185,27 +197,25 @@ class Policy:
             shared = human.get("min_shared_cases", 1)
             if type(shared) is not int or shared < 1:
                 raise InputError("policy.human_baseline.min_shared_cases must be a positive integer")
-            human = {"evaluator": human.get("evaluator"), "max_drop_percent": drop, "min_shared_cases": shared}
+            human = {"evaluator": human.get("evaluator"), "max_drop_percent": drop, "min_shared_cases": shared,
+                     "weighting": _weighting(human, "human_baseline", parsed_severity)}
         budgets = value.get("budgets")
         if budgets is not None:
             if not isinstance(budgets, dict):
                 raise InputError("policy.budgets must be a table")
             budgets = dict(budgets)
-            coverage = budgets.pop("min_metric_coverage_percent", None)
-            if coverage is not None:
-                _percentage(coverage, "policy.budgets.min_metric_coverage_percent")
-                if coverage < 1:
-                    raise InputError("policy.budgets.min_metric_coverage_percent must be at least 1")
+            coverage = budgets.pop("min_coverage", 1)
+            if type(coverage) not in (int, float) or not 0 <= coverage <= 1:
+                raise InputError("policy.budgets.min_coverage must be a number from 0 to 1")
+            coverage = Fraction(str(coverage))
             if not budgets or budgets.keys() - BUDGETS.keys():
-                raise InputError(
-                    f"policy.budgets may contain only {', '.join(sorted(BUDGETS))} and min_metric_coverage_percent"
-                )
+                raise InputError(f"policy.budgets may contain only {', '.join(sorted(BUDGETS))} and min_coverage")
             for name, limit in budgets.items():
                 if type(limit) not in (int, float) or not limit >= 0 or limit == float("inf"):
                     raise InputError(f"policy.budgets.{name} must be a finite non-negative number")
             budgets = {name: Fraction(str(limit)) for name, limit in budgets.items()}
-            if coverage is not None and coverage < 100:
-                budgets["min_metric_coverage_percent"] = coverage
+            if coverage < 1:
+                budgets["min_coverage"] = coverage
         return cls(dataset, minimum, percentage, critical_ids, 2, min_trials, locked_ids, manifest, parsed_severity,
                    parsed_slices, held_out, stage, share, budgets, human, default_severity)
 
@@ -341,6 +351,7 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
         or (new["dataset"], new["evaluator"]) != (old["dataset"], old["evaluator"])
         or new["min_cases"] < old["min_cases"]
         or new["min_pass_percent"] < old["min_pass_percent"]
+        or new["weighting"] != old["weighting"]
         or old["max_gap_percent"] is not None
         and (new["max_gap_percent"] is None or new["max_gap_percent"] > old["max_gap_percent"])
     ):
@@ -352,7 +363,7 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
         found.append("min_production_share_percent")
     old, new = approved.human_baseline, candidate.human_baseline
     if old is not None and (
-        new is None or new["evaluator"] != old["evaluator"]
+        new is None or new["evaluator"] != old["evaluator"] or new["weighting"] != old["weighting"]
         or new["max_drop_percent"] > old["max_drop_percent"] or new["min_shared_cases"] < old["min_shared_cases"]
     ):
         found.append("human_baseline")
@@ -361,14 +372,33 @@ def loosenings(approved: Policy, candidate: Policy) -> list[str]:
             new_limit = (candidate.budgets or {}).get(name)
             if new_limit is None or new_limit > limit:
                 found.append(f"budgets:{name}")
-    if (candidate.budgets or {}).get("min_metric_coverage_percent", 100) < (approved.budgets or {}).get("min_metric_coverage_percent", 100):
-        found.append("budgets:min_metric_coverage_percent")
+    if (candidate.budgets or {}).get("min_coverage", 1) < (approved.budgets or {}).get("min_coverage", 1):
+        found.append("budgets:min_coverage")
     return found
 
 
 def _pass_percent(evidence):
     total = len(evidence.cases)
     return Fraction(sum(case.passed for case in evidence.cases.values()) * 100, total) if total else Fraction(0)
+
+
+def _tiers(policy, evidence, label):
+    """Severity tier of every case; weighting by severity needs one on every case."""
+    tiers = {}
+    for case_id, case in evidence.cases.items():
+        tiers[case_id] = case.severity if case.severity is not None else policy.default_severity
+        if tiers[case_id] not in policy.severity:
+            raise InputError(
+                f'{label} case {case_id} has missing or unconfigured severity; weighting = "severity" needs a '
+                "configured tier on every case in both suites, or policy.default_severity"
+            )
+    return tiers
+
+
+def _weighted_percent(policy, evidence, ids, tiers):
+    total = sum(policy.severity[tiers[case_id]]["weight"] for case_id in ids)
+    passed = sum(policy.severity[tiers[case_id]]["weight"] for case_id in ids if evidence.cases[case_id].passed)
+    return Fraction(passed * 100, total) if total else Fraction(0)
 
 
 def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_out: Evidence | None = None,
@@ -466,19 +496,19 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         production = sum(case.source in _PRODUCTION for case in evidence.cases.values())
         share = Fraction(production * 100, total) if total else Fraction(0)
         rules.append({"id": "production_share_percent", "passed": bool(total) and share >= policy.min_production_share_percent, "actual": round(float(share), 4) if total else None, "required": policy.min_production_share_percent})
-    coverage = (policy.budgets or {}).get("min_metric_coverage_percent", 100)
+    coverage = (policy.budgets or {}).get("min_coverage", 1)
     for name, limit in sorted((policy.budgets or {}).items()):
         if name not in BUDGETS:
             continue
         metric = BUDGETS[name]
         missing_metric = sorted(case_id for case_id, case in evidence.cases.items() if metric not in (case.metrics or {}))
         measured = total - len(missing_metric)
-        if missing_metric and (not measured or Fraction(measured * 100, total) < coverage):
-            needed = "on every case" if coverage == 100 else f"on at least {coverage}% of cases"
+        if missing_metric and (not measured or Fraction(measured, total) < coverage):
+            needed = "on every case" if coverage == 1 else f"on at least {float(coverage):g} of cases (budgets.min_coverage)"
             raise InputError(
                 f"policy.budgets.{name} needs metrics.{metric} {needed}; {len(missing_metric)} of {total} "
-                f"lack it, e.g. {', '.join(missing_metric[:5])}. Record it, lower "
-                "budgets.min_metric_coverage_percent, or remove the budget."
+                f"cases lack it, e.g. {', '.join(missing_metric[:5])}. Record it, lower budgets.min_coverage, "
+                "or remove the budget."
             )
         values = sorted(case.metrics[metric] for case in evidence.cases.values() if metric in (case.metrics or {}))
         if name == "p95_latency_ms":
@@ -492,9 +522,18 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
     if human is not None:
         config = policy.human_baseline
         shared = sorted(human.cases.keys() & evidence.cases.keys())
-        if shared:
+        if config["weighting"] is not None:
+            agent_tiers, human_tiers = _tiers(policy, evidence, "evidence"), _tiers(policy, human, "human baseline")
+            differ = [case_id for case_id in shared if agent_tiers[case_id] != human_tiers[case_id]]
+            if differ:
+                raise InputError(f"human baseline severity differs from the evidence for: {', '.join(differ[:5])}")
+        if shared and config["weighting"] is not None:
+            agent = _weighted_percent(policy, evidence, shared, agent_tiers)
+            people = _weighted_percent(policy, human, shared, agent_tiers)
+        elif shared:
             agent = Fraction(sum(evidence.cases[case_id].passed for case_id in shared) * 100, len(shared))
             people = Fraction(sum(human.cases[case_id].passed for case_id in shared) * 100, len(shared))
+        if shared:
             required = max(people - config["max_drop_percent"], Fraction(0))
         rules.append({
             "id": "human_baseline",
@@ -506,14 +545,18 @@ def evaluate(policy: Policy, evidence: Evidence, expected_candidate: str, held_o
         })
     if held_out is not None:
         config = policy.held_out
-        held_percent = _pass_percent(held_out)
+        held_percent, dev_percent = _pass_percent(held_out), _pass_percent(evidence)
+        if config["weighting"] is not None:  # both sides of the gap use the same weighting
+            dev_tiers, held_tiers = _tiers(policy, evidence, "evidence"), _tiers(policy, held_out, "held-out")
+            held_percent = _weighted_percent(policy, held_out, held_out.cases, held_tiers)
+            dev_percent = _weighted_percent(policy, evidence, evidence.cases, dev_tiers)
         overlap = sorted(held_out.cases.keys() & evidence.cases.keys())
         rules.extend([
             {"id": "held_out_minimum_cases", "passed": len(held_out.cases) >= config["min_cases"], "actual": len(held_out.cases), "required": config["min_cases"]},
             {"id": "held_out_pass_percent", "passed": bool(held_out.cases) and held_percent >= config["min_pass_percent"], "actual": round(float(held_percent), 4) if held_out.cases else None, "required": config["min_pass_percent"]},
             {"id": "held_out_disjoint", "passed": not overlap, "case_ids": overlap},
         ])
-        gap = _pass_percent(evidence) - held_percent
+        gap = dev_percent - held_percent
         held_out_summary = {
             "dataset": held_out.dataset, "evaluator": held_out.evaluator,
             "total_cases": len(held_out.cases), "passed_cases": sum(case.passed for case in held_out.cases.values()),

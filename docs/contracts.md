@@ -186,7 +186,7 @@ change that is not provably as strict as before:
 | `severity:<tier>` | Any weight change (a higher weight can raise the weighted pass rate too), added or removed tier, or lowered or removed tier threshold. |
 | `default_severity` | Added, removed or changed. |
 | `slices:<name>` | Removed slice, or lower `min_cases` or `min_pass_percent`. |
-| `held_out` | Removed suite, changed dataset or evaluator, lower threshold, or larger gap limit. |
+| `held_out` | Removed suite, changed dataset, evaluator or `weighting`, lower threshold, or larger gap limit. |
 
 A loosened policy blocks (exit 1) unless `--policy-approval approval.json`
 accepts these exact policy bytes:
@@ -214,13 +214,14 @@ evaluator = "protected-held-out-job"          # optional producer identity
 min_pass_percent = 90
 min_cases = 20                                # default 1
 max_gap_percent = 10                          # optional warning limit
+# weighting = "severity"                      # optional; default counts each case once
 ```
 
 Pass the held-out evidence with `--held-out`. It must name the same candidate,
 the configured dataset and, when set, the configured evaluator; otherwise the
 input is an error. A policy with `[held_out]` and no `--held-out` is an error.
-The rules `held_out_minimum_cases`, `held_out_pass_percent` (unweighted, a case
-passes when every trial passes) and `held_out_disjoint` (no case ID shared with
+The rules `held_out_minimum_cases`, `held_out_pass_percent` (unweighted unless
+`weighting = "severity"`, see below; a case passes when every trial passes) and `held_out_disjoint` (no case ID shared with
 the dev evidence) can block. The report adds `held_out_evidence_sha256` and a
 `held_out` summary with `gap_percent`: dev pass rate minus held-out pass rate.
 `gap_warning` is true when the gap exceeds `max_gap_percent`. The warning
@@ -305,7 +306,7 @@ min_production_share_percent = 60      # cases with source production-snapshot o
 [budgets]
 p95_latency_ms = 4000                  # nearest-rank p95 over measured cases
 cost_per_case_usd = 0.05               # mean cost over measured cases
-min_metric_coverage_percent = 90       # optional, default 100: share of cases that must record each metric
+min_coverage = 0.9                     # optional, default 1.0: fraction of cases that must record each metric
 [human_baseline]                       # needs --human-baseline
 evaluator = "ops-review-2026-q1"       # optional: who graded the current process
 max_drop_percent = 0                   # candidate may trail the current process by this much
@@ -321,13 +322,25 @@ revision. The comparison uses only case IDs present in both files.
 | --- | --- |
 | `required_stage` | Evidence has no `stage` or a different one. Offline-only evidence is refused promotion when the policy requires `shadow`. |
 | `production_share_percent` | The share of production-sourced cases is below the minimum. A case without `source` counts as not production. |
-| `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. Fewer cases recording the metric than `min_metric_coverage_percent` (default 100) is an input error. When some cases lack the metric, the rule adds `measured_cases`. |
-| `human_baseline` | Fewer than `min_shared_cases` cases are shared, or the candidate's unweighted pass rate on the shared cases is below the current process's rate minus `max_drop_percent`. `case_ids` lists cases the current process passed and the candidate failed. A missing, mismatched-dataset or wrong-evaluator baseline file is an input error. |
+| `budget:p95_latency_ms`, `budget:cost_per_case_usd` | The measured value exceeds the budget. The budget is measured over the cases that record the metric. A smaller fraction of cases recording it than `min_coverage` (default 1.0), or none at all, is an input error (exit 2) that says how many cases lack it. When some cases lack the metric, the rule adds `measured_cases`. |
+| `human_baseline` | Fewer than `min_shared_cases` cases are shared, or the candidate's pass rate on the shared cases is below the current process's rate minus `max_drop_percent`. `case_ids` lists cases the current process passed and the candidate failed. A missing, mismatched-dataset or wrong-evaluator baseline file is an input error. |
 
 Comparisons are exact. The moving-bar guard treats a removed `required_stage`,
 a lower share, a removed or weaker `[human_baseline]`, a removed or raised
-budget, and a lower `min_metric_coverage_percent` as loosenings. Held-out and
-human-baseline pass rates count each case once, without severity weights. The report adds `human_baseline_evidence_sha256`.
+budget, and a lower `min_coverage` as loosenings. The report adds
+`human_baseline_evidence_sha256`.
+
+#### Weighting held-out and human-baseline rates
+
+Held-out and human-baseline pass rates count each case once by default.
+`weighting = "severity"` in `[held_out]` or `[human_baseline]` weights each
+case by its tier's `weight` instead, as the dev `weighted_pass_percent` does.
+It needs tiers in `[severity]` and a configured tier on every case in both
+suites, from the case's `severity` or the policy's `default_severity`;
+otherwise the check exits 2. Under `[held_out]` the dev side of `gap_percent`
+uses the same weighting. Under `[human_baseline]` a shared case must have the
+same tier in both files. The moving-bar guard treats adding or removing
+`weighting` as a loosening of that section.
 
 ### Planned
 

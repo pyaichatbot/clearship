@@ -24,11 +24,13 @@ Edge cases to know before you enforce:
   login, and pass it as `policy-approval`. Turn on "Prevent self-review" for
   teams; leave it off only when one person owns the project.
 - **Partial telemetry.** By default a budget needs its metric on every case.
-  Set `min_metric_coverage_percent` in `[budgets]` (for example 90) to measure
-  the cases that have it; below that share the check exits 2 and says how many
-  cases lack it.
+  Set `min_coverage` in `[budgets]` (for example 0.9) to measure the cases
+  that have it; below that fraction the check exits 2 and says how many cases
+  lack it.
 - **New dataset version.** Renaming `dataset` needs approval unless the policy
-  locks `case_ids` and the list is unchanged.
+  locks the case list (`case_ids` or `case_manifest_sha256`) and the lock is
+  unchanged. A rename under the same lock is not checked for changed scoring;
+  review rubric changes in the pull request.
 - **Cost of repeated trials.** `min_trials` above 1 multiplies eval cost. Keep
   it at 1 and list only the cases that must not be flaky in `critical_cases`;
   raise it when you can afford it.

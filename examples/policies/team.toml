@@ -18,4 +18,4 @@ weight = 1
 
 [budgets]
 cost_per_case_usd = 0.10
-min_metric_coverage_percent = 90   # tolerate a few cases without cost data
+min_coverage = 0.9   # measure cost over the cases that record it; below 90% exits 2
