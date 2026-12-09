@@ -1,0 +1,70 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Clearship roadmap to v1.0",
+    "output": ".archify/workflow-clearship-roadmap-20261209-071800/clearship-roadmap.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "lanes": [
+    {"id": "release", "label": "Release milestones"},
+    {"id": "validation", "label": "Integration and verification milestones"},
+    {"id": "later", "label": "Conditional follow-up"}
+  ],
+  "nodes": [
+    {"id": "foundation", "lane": "release", "col": 0, "type": "backend", "label": "v0.1 · Offline gate", "sublabel": "CLI, policy and evidence"},
+    {"id": "ci", "lane": "validation", "col": 0, "type": "cloud", "label": "v0.2 · Action and CI component", "sublabel": "Marketplace Action, GitLab component"},
+    {"id": "import", "lane": "release", "col": 1, "type": "backend", "label": "v0.3 · Evidence schema v2", "sublabel": "Trials, severity, slices, baseline diff"},
+    {"id": "trusted", "lane": "validation", "col": 1, "type": "security", "label": "v0.4 · Moving-bar guard", "sublabel": "Policy diff, held-out suite, trusted CI"},
+    {"id": "manifest", "lane": "release", "col": 2, "type": "database", "label": "v0.5 · Release manifest", "sublabel": "Config, model, owner, rollback trigger"},
+    {"id": "promote", "lane": "validation", "col": 2, "type": "security", "label": "v0.6 · Promotion and shadow", "sublabel": "Promote by digest, shadow evidence"},
+    {"id": "pilots", "lane": "release", "col": 3, "type": "external", "label": "v0.7–v0.8 · Pilot feedback", "sublabel": "Setup, retention, model upgrade"},
+    {"id": "rc", "lane": "validation", "col": 3, "type": "backend", "label": "v0.9 · Release candidate", "sublabel": "Contracts and upgrade rehearsal"},
+    {"id": "stable", "lane": "release", "col": 4, "type": "security", "label": "v1.0 · Stable release", "sublabel": "Prove merge and deploy gates"},
+    {"id": "followup", "lane": "later", "col": 4, "type": "database", "label": "After v1.0 · If justified", "sublabel": "Shared history and authorization"}
+  ],
+  "edges": [
+    {"id": "foundation-to-ci", "from": "foundation", "to": "ci", "variant": "emphasis", "role": "main"},
+    {"id": "ci-to-import", "from": "ci", "to": "import", "variant": "emphasis", "role": "main"},
+    {"id": "import-to-trusted", "from": "import", "to": "trusted", "variant": "emphasis", "role": "main"},
+    {"id": "trusted-to-manifest", "from": "trusted", "to": "manifest", "variant": "emphasis", "role": "main"},
+    {"id": "manifest-to-promote", "from": "manifest", "to": "promote", "variant": "emphasis", "role": "main"},
+    {"id": "promote-to-pilots", "from": "promote", "to": "pilots", "variant": "emphasis", "role": "main"},
+    {"id": "pilots-to-rc", "from": "pilots", "to": "rc", "variant": "emphasis", "role": "main"},
+    {"id": "rc-to-stable", "from": "rc", "to": "stable", "variant": "emphasis", "role": "main"},
+    {"id": "stable-to-followup", "from": "stable", "to": "followup", "variant": "dashed", "role": "branch"}
+  ],
+  "cards": [
+    {"dot": "emerald", "title": "v0.1–v0.3 acceptance", "items": [
+      "v0.1 · Offline pass and block replay. Stale or invalid evidence returns an error.",
+      "v0.2 · A Marketplace Action and a GitLab component each demonstrate a real blocked and passing change.",
+      "v0.3 · A dropped case, a flaky critical case and a failing minority slice each block. v1 evidence decides unchanged. 15 minutes to first decision."
+    ]},
+    {"dot": "rose", "title": "v0.4–v0.6 acceptance", "items": [
+      "v0.4 · A policy loosened in the same change as the agent blocks until a named approver accepts it. Held-out results come from a protected job.",
+      "v0.5 · Reject a changed artifact, prompt, tool configuration or model ID. A manifest without a decision owner or rollback trigger fails.",
+      "v0.6 · Promote the approved digest on both platforms and reject substitutions. Refuse production when required shadow evidence is missing."
+    ]},
+    {"dot": "violet", "title": "v0.7–v1.0 acceptance", "items": [
+      "v0.7–v0.8 · Two external teams use the gate on a second change, one of them a model upgrade.",
+      "v0.9 · Rehearse upgrade, publish compatibility and install guidance, and reproduce earlier decisions from retained inputs.",
+      "v1.0 · Stable CLI and evidence contracts. Trace a deployment to policy, evidence, approval, decision owner and rollback trigger."
+    ]},
+    {"dot": "cyan", "title": "Every milestone", "items": [
+      "Schema additions stay optional. Rules count and compare; they never estimate.",
+      "Implementation loop · Change brief → small diff → deterministic tests and docs.",
+      "Delivery loop · Reviewed revision → installed replay → release authorization and artifact verification.",
+      "Opt-in OpenTelemetry after a real cross-system need. Telemetry stays outside the gate."
+    ]},
+    {"dot": "amber", "title": "OSS launch and adoption", "items": [
+      "Lead the README with the 49 of 50 demo, a terminal recording, and a blocked PR and MR.",
+      "The Action and eval-tool adapters are the main install paths. Track repeat installs and contributors alongside stars."
+    ]},
+    {"dot": "slate", "title": "Outside the v1.0 path", "items": [
+      "Release registry, dashboard, shadow execution, approval service and rollout automation each need a proven pilot use case.",
+      "Planning basis · docs/roadmap.md and docs/article-coverage.md. Version nodes are milestones, with live provider verification still pending."
+    ]}
+  ],
+  "mainPath": ["foundation", "ci", "import", "trusted", "manifest", "promote", "pilots", "rc", "stable"]
+}

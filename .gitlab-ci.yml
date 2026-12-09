@@ -1,0 +1,8 @@
+stages: [test]
+test-clearship:
+  stage: test
+  image: python:3.11-slim
+  script:
+    - python -m pip install .
+    - python -m unittest discover -s tests -v
+    - clearship --help

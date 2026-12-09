@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Clearship v1.0 target architecture",
+    "output": ".archify/architecture-clearship-architecture-20261209-071800/clearship-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "components": [
+    {"id": "evals", "type": "external", "label": "Existing evaluator", "sublabel": "Offline or shadow results, trials", "pos": [40, 175], "size": [178, 66]},
+    {"id": "holdout", "type": "security", "label": "Held-out producer", "sublabel": "Protected job, separate suite", "pos": [40, 40], "size": [178, 66]},
+    {"id": "ci", "type": "cloud", "label": "Local or CI job", "sublabel": "GitHub Action / GitLab component", "pos": [310, 175], "size": [190, 66]},
+    {"id": "cli", "type": "backend", "label": "Clearship CLI", "sublabel": "Compose, validate and report", "pos": [590, 175], "size": [178, 66]},
+    {"id": "policy", "type": "security", "label": "Acceptance policy", "sublabel": "Written criteria, protected source", "pos": [590, 40], "size": [188, 66]},
+    {"id": "core", "type": "backend", "label": "Policy engine", "sublabel": "Pure Python, deterministic rules", "pos": [900, 175], "size": [188, 66]},
+    {"id": "telemetry", "type": "external", "label": "OpenTelemetry", "sublabel": "Optional signals at the boundary", "pos": [310, 330], "size": [175, 66]},
+    {"id": "artifacts", "type": "database", "label": "Release artifacts", "sublabel": "Decisions, baselines, manifest", "pos": [590, 330], "size": [178, 66]},
+    {"id": "approval", "type": "security", "label": "Named sign-off", "sublabel": "Decision owner, rollback trigger", "pos": [590, 485], "size": [188, 66]},
+    {"id": "deployment", "type": "security", "label": "Protected deploy job", "sublabel": "Verify artifact and config digests", "pos": [900, 485], "size": [188, 66]},
+    {"id": "target", "type": "cloud", "label": "Target environment", "sublabel": "Record the deployed digest", "pos": [900, 635], "size": [188, 66]}
+  ],
+  "connections": [
+    {"id": "evals-to-ci", "from": "evals", "to": "ci", "label": "Evidence", "variant": "emphasis"},
+    {"id": "holdout-to-ci", "from": "holdout", "to": "ci", "label": "Held-out evidence", "variant": "security"},
+    {"id": "ci-to-cli", "from": "ci", "to": "cli", "label": "Expected revision", "variant": "emphasis"},
+    {"id": "policy-to-cli", "from": "policy", "to": "cli", "label": "Policy snapshot", "variant": "security"},
+    {"id": "cli-to-core", "from": "cli", "to": "core", "label": "Evaluate inputs", "variant": "emphasis"},
+    {"id": "cli-to-artifacts", "from": "cli", "to": "artifacts", "label": "Decision and baseline", "variant": "default"},
+    {"id": "cli-to-telemetry", "from": "cli", "to": "telemetry", "label": "Opt-in export", "variant": "dashed"},
+    {"id": "artifacts-to-approval", "from": "artifacts", "to": "approval", "label": "Review digest", "variant": "security"},
+    {"id": "approval-to-deployment", "from": "approval", "to": "deployment", "label": "Authorize manifest", "variant": "security"},
+    {"id": "deployment-to-target", "from": "deployment", "to": "target", "label": "Promote by digest", "variant": "emphasis"}
+  ],
+  "cards": [
+    {"dot": "cyan", "title": "v0.1 foundation", "items": [
+      "The CLI reads TOML policy and normalized JSON evidence, checks candidate and dataset identity, and writes JSON and Markdown.",
+      "The pure policy engine evaluates exact thresholds and critical cases. A policy block and an execution error are distinct outcomes."
+    ]},
+    {"dot": "emerald", "title": "The bar stays fixed", "items": [
+      "The policy is the acceptance criteria agreed before the build. A loosened threshold or removed critical case needs a named approver.",
+      "Schema v2 adds trials, severity tiers, slices and a locked case manifest. The last approved report is an explicit baseline input.",
+      "Held-out results come from a separate protected producer, so the team tuning the agent cannot also produce them."
+    ]},
+    {"dot": "rose", "title": "Merge and deployment have separate gates", "items": [
+      "Native provider controls decide merge eligibility. The CI result applies to the evaluated revision, which may be a synthetic merge revision.",
+      "The manifest binds artifact, prompt, tools, model ID, policy and evidence, and names one decision owner and a rollback trigger."
+    ]},
+    {"dot": "amber", "title": "Keep responsibilities at the edges", "items": [
+      "Adapters load and normalize data. Application operations compose effects. Pure policy takes values and returns decisions.",
+      "Opt-in OpenTelemetry is emitted at the entry point or adapter and stays off the decision path."
+    ]},
+    {"dot": "slate", "title": "Source and scope", "items": [
+      "Target design · docs/architecture.md, docs/contracts.md and docs/article-coverage.md.",
+      "Implementation baseline · src/clearship/cli.py and policy.py. Schema v2, promotion and telemetry are roadmap work."
+    ]}
+  ]
+}

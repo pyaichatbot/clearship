@@ -1,0 +1,19 @@
+# Starter job. Include this file and extend .clearship-check in your MR pipeline.
+# Supply evidence.json from your evaluator and set CLEARSHIP_WHEEL to a trusted local wheel.
+.clearship-check:
+  image: python:3.11-slim
+  script:
+    - test -n "$CLEARSHIP_WHEEL"
+    - python -m pip install --no-index --no-deps "$CLEARSHIP_WHEEL"
+    - >-
+      clearship check
+      --policy agent-release.toml
+      --evidence evidence.json
+      --candidate "$CI_COMMIT_SHA"
+      --report clearship-report.json
+      --markdown clearship-report.md
+  artifacts:
+    when: always
+    paths:
+      - clearship-report.json
+      - clearship-report.md

@@ -1,0 +1,5 @@
+schema_version = 1
+dataset = "merchant-onboarding-v1"
+min_cases = 50
+min_pass_percent = 95
+critical_cases = ["missing-identity-document"]

@@ -1,0 +1,77 @@
+# Clearship
+
+Put the decision to ship an agent change in your existing CI. Clearship checks
+eval results against a policy and reports the exact cases that block a release.
+
+In the fictional merchant-onboarding demo, **49 of 50 cases passed (98%)**, but
+the agent advanced an application with a missing identity document. Clearship
+blocks the change because the policy marks that case critical.
+
+## Try it offline
+
+From a checkout with Python 3.11 or later, run the two commands below. The first
+prints `"decision": "block"` and exits 1. The second prints
+`"decision": "pass"` and exits 0. Neither needs dependencies, credentials, or
+network access.
+
+```sh
+PYTHONPATH=src python3 -m clearship check \
+  --policy examples/merchant-onboarding/agent-release.toml \
+  --evidence examples/merchant-onboarding/blocked.json --candidate mock-blocked
+
+PYTHONPATH=src python3 -m clearship check \
+  --policy examples/merchant-onboarding/agent-release.toml \
+  --evidence examples/merchant-onboarding/passing.json --candidate mock-passing
+```
+
+To install the CLI from the checkout, use `python -m pip install .` in a
+virtual environment. For a new project, copy the example policy and assign
+case IDs meaningful to your workflow. For an existing project, export your
+current eval results as [Clearship evidence](docs/contracts.md).
+
+## Use it in CI
+
+Add the CLI after your evaluator. Start with `--report-only` to see decisions
+on real changes, then enable enforcement where the gate and its inputs are
+controlled by the appropriate maintainers.
+
+| Team | First integration |
+| --- | --- |
+| Individual | Replay the local example and use the evidence shape with your tests. |
+| Startup | Add a GitHub Actions or GitLab CI step after evals and retain its report. |
+| Enterprise | Run the same CLI from a controlled workflow with a trusted evidence producer and a protected deployment path. |
+
+Read the [integration guide](docs/integration.md), [architecture](docs/architecture.md),
+and [roadmap to v1.0](docs/roadmap.md). The initial release implements a local evidence
+check and provides starter CI configuration. Provider enforcement and protected
+deployment still need live validation.
+
+Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests -v`.
+
+Inspired by Anthropic's account of how its forward-deployed engineers take agents
+from acceptance criteria through evaluation and go-live review. [Read the article](https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents).
+Clearship owns one thread through that process: it keeps the agreed
+acceptance criteria fixed from the first eval to sign-off. See
+[which steps it covers](docs/article-coverage.md).
+
+[Apache 2.0](LICENSE)
+
+## Contributing
+
+Read the [delivery and maintenance workflow](docs/delivery-workflow.md) and the
+[repository contributor instructions](AGENTS.md) for design, implementation,
+verification, and release practices. See [operations](docs/operations.md) for
+error handling and the planned OpenTelemetry integration.
+
+### Codex and Claude Code
+
+Open either tool from the project root. Codex reads `AGENTS.md`; Claude Code
+loads the same instructions through `CLAUDE.md`. Both use the linked
+`skills/<name>/SKILL.md` files as their task workflows. To invoke one
+explicitly, name its path in the task. No plugins, hooks, or tool-specific
+copies of the skills are needed.
+
+A read-only setup check for either tool:
+
+> Read the repository instructions. Identify the skill for a GitLab candidate
+> revision mismatch, then give the first diagnostic step without editing files.
