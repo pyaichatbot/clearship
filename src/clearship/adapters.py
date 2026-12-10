@@ -8,6 +8,8 @@ Case IDs come only from explicit IDs, never from row positions, so locked case
 sets and baseline diffs stay stable when tests are reordered.
 """
 
+import re
+
 from clearship.policy import Evidence, InputError
 
 _TRUE = {"C", True}
@@ -189,3 +191,127 @@ def rows(records, candidate, dataset, evaluator, id_field, pass_field=None, scor
             labels["slices"] = [part.strip() for part in value.split(";") if part.strip()] if text and isinstance(value, str) else value
         parsed.append((case_id, passed, labels))
     return _evidence(parsed, candidate, dataset, evaluator)
+
+
+_REQUIREMENT = re.compile(r"^(?P<name>[^\s=<>!@|]+)(?:(?P<op>>=|<=|=)(?P<value>.+))?$")
+
+
+def langfuse_requirement(text):
+    """Parse one --require rule: NAME, NAME>=N, NAME<=N, NAME=a|b or NAME=@item.path."""
+    from fractions import Fraction
+
+    match = _REQUIREMENT.fullmatch(text.strip())
+    if match is None:
+        raise InputError(f"--require {text!r} must be NAME, NAME>=N, NAME<=N, NAME=label[|label] or NAME=@field")
+    name, op, value = match.group("name", "op", "value")
+    if op in (">=", "<="):
+        try:
+            return name, op, Fraction(value.strip())
+        except (ValueError, ZeroDivisionError):
+            raise InputError(f"--require {text!r}: {value!r} is not a decimal number") from None
+    if op == "=":
+        value = value.strip()
+        if value.startswith("@"):
+            if len(value) == 1:
+                raise InputError(f"--require {text!r}: name the item field after @")
+            return name, "@", value[1:]
+        labels = [part.strip() for part in value.split("|")]
+        if not all(labels):
+            raise InputError(f"--require {text!r} has an empty label")
+        return name, "=", frozenset(labels)
+    return name, None, None
+
+
+def _langfuse_items(data):
+    """Return experiment items from one experiment-items response or a JSON array of pages."""
+    pages = data if isinstance(data, list) else [data]
+    items = []
+    for page in pages:
+        if not isinstance(page, dict) or not isinstance(page.get("data"), list):
+            raise InputError(
+                "Langfuse input must be a GET /api/public/experiment-items response, "
+                "or a JSON array of its pages, each with a data array"
+            )
+        items.extend(page["data"])
+    meta = pages[-1].get("meta") if pages else None
+    if isinstance(meta, dict) and meta.get("cursor"):
+        raise InputError("the last Langfuse page has a next cursor; fetch every page and pass them as a JSON array")
+    return items
+
+
+def langfuse(data, candidate, dataset, evaluator, requirements, severity_field=None, slices_field=None):
+    """Map Langfuse experiment items with their scores; a case passes when every --require rule holds.
+
+    Read GET /api/public/experiment-items with fields=core,dataset,scores
+    (and itemMetadata or io when a rule or label reads them). The case ID is
+    experimentItemId, the dataset item ID; repeated items are trials. Each
+    rule names one score, so an LLM judge, a code evaluator and a decision
+    model can all be required on the same trace.
+    """
+    if not requirements:
+        raise InputError("langfuse needs at least one --require rule naming a score")
+    names = [name for name, _, _ in requirements]
+    if len(set(names)) != len(names):
+        raise InputError("give each score in --require only once")
+    experiments = set()
+    seen = set()
+    parsed = []
+    for index, item in enumerate(_langfuse_items(data), 1):
+        if not isinstance(item, dict):
+            raise InputError(f"Langfuse item {index} is not an object")
+        case_id = item.get("experimentItemId")
+        if not isinstance(case_id, str) or not case_id:
+            raise InputError(f"Langfuse item {index} has no experimentItemId")
+        if item.get("id") in seen:
+            raise InputError(f"Langfuse item {item.get('id')} appears twice; a page was passed more than once")
+        seen.add(item.get("id"))
+        experiments.add(item.get("experimentId"))
+        scores = item.get("scores")
+        if not isinstance(scores, list):
+            raise InputError(f"Langfuse item {case_id} has no scores; request fields=core,dataset,scores")
+        by_name = {}
+        for score in scores:
+            if not isinstance(score, dict) or not isinstance(score.get("name"), str):
+                raise InputError(f"Langfuse item {case_id} has a score without a name")
+            if score["name"] in names:
+                if score["name"] in by_name:
+                    raise InputError(f"Langfuse item {case_id} has score {score['name']!r} twice; keep one per trace")
+                by_name[score["name"]] = score
+        passed = True
+        for name, op, expected in requirements:
+            score = by_name.get(name)
+            if score is None:
+                raise InputError(f"Langfuse item {case_id} has no {name!r} score; the evaluator may not have run")
+            passed = _langfuse_rule(case_id, score, op, expected, item) and passed
+        labels = {}
+        for key, path in (("severity", severity_field), ("slices", slices_field)):
+            if path is not None and _field(item, path) not in (None, ""):
+                labels[key] = _field(item, path)
+        parsed.append((case_id, passed, labels))
+    if len(experiments) > 1:
+        raise InputError("Langfuse input mixes experiments; filter with experimentId so one run is one candidate")
+    return _evidence(parsed, candidate, dataset, evaluator)
+
+
+def _langfuse_rule(case_id, score, op, expected, item):
+    from fractions import Fraction
+
+    kind, value, name = score.get("dataType"), score.get("value"), score["name"]
+    if op is None:
+        if kind != "BOOLEAN" or type(value) is not bool:
+            raise InputError(f"score {name!r} is {kind}, not BOOLEAN; give a threshold or a label to compare")
+        return value
+    if op in (">=", "<="):
+        if kind != "NUMERIC" or type(value) not in (int, float):
+            raise InputError(f"score {name!r} is {kind}, not NUMERIC; a threshold needs a numeric score")
+        value = Fraction(str(value))
+        return value >= expected if op == ">=" else value <= expected
+    if kind != "CATEGORICAL" or not isinstance(value, str):
+        raise InputError(f"score {name!r} is {kind}, not CATEGORICAL; a label rule needs a categorical score")
+    if op == "@":
+        wanted = _field(item, expected)
+        wanted = [wanted] if isinstance(wanted, str) else wanted
+        if not isinstance(wanted, list) or not wanted or not all(isinstance(label, str) for label in wanted):
+            raise InputError(f"Langfuse item {case_id} has no expected label at {expected}")
+        expected = frozenset(wanted)
+    return value in expected
