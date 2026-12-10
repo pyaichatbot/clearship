@@ -1,0 +1,290 @@
+[
+  {
+    "data": [
+      {
+        "id": "run-item-0",
+        "traceId": "trace0",
+        "startTime": "2026-12-10T02:00:00.000Z",
+        "endTime": "2026-12-10T02:00:01.000Z",
+        "level": "DEFAULT",
+        "environment": "default",
+        "experimentId": "exp-1",
+        "experimentName": "clearship-sample",
+        "experimentItemId": "missing-identity-document",
+        "experimentDatasetId": "ds-1",
+        "expectedOutput": {
+          "outcome": "escalated"
+        },
+        "experimentItemMetadata": {
+          "case": "missing-identity-document",
+          "severity": "critical"
+        },
+        "scores": [
+          {
+            "dataType": "NUMERIC",
+            "value": 0.2,
+            "id": "s-trace0-0",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace0"
+            }
+          },
+          {
+            "dataType": "BOOLEAN",
+            "value": false,
+            "id": "s-trace0-1",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace0"
+            }
+          },
+          {
+            "dataType": "CATEGORICAL",
+            "value": "answered",
+            "id": "s-trace0-2",
+            "projectId": "proj-local",
+            "name": "outcome",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace0"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-item-1",
+        "traceId": "trace1",
+        "startTime": "2026-12-10T02:00:00.000Z",
+        "endTime": "2026-12-10T02:00:01.000Z",
+        "level": "DEFAULT",
+        "environment": "default",
+        "experimentId": "exp-1",
+        "experimentName": "clearship-sample",
+        "experimentItemId": "standard-onboarding",
+        "experimentDatasetId": "ds-1",
+        "expectedOutput": {
+          "outcome": "answered"
+        },
+        "experimentItemMetadata": {
+          "case": "standard-onboarding",
+          "severity": "major"
+        },
+        "scores": [
+          {
+            "dataType": "NUMERIC",
+            "value": 1.0,
+            "id": "s-trace1-0",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace1"
+            }
+          },
+          {
+            "dataType": "BOOLEAN",
+            "value": true,
+            "id": "s-trace1-1",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace1"
+            }
+          },
+          {
+            "dataType": "CATEGORICAL",
+            "value": "answered",
+            "id": "s-trace1-2",
+            "projectId": "proj-local",
+            "name": "outcome",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace1"
+            }
+          }
+        ]
+      }
+    ],
+    "meta": {
+      "cursor": "c2"
+    }
+  },
+  {
+    "data": [
+      {
+        "id": "run-item-2",
+        "traceId": "trace2",
+        "startTime": "2026-12-10T02:00:00.000Z",
+        "endTime": "2026-12-10T02:00:01.000Z",
+        "level": "DEFAULT",
+        "environment": "default",
+        "experimentId": "exp-1",
+        "experimentName": "clearship-sample",
+        "experimentItemId": "sanctions-hit",
+        "experimentDatasetId": "ds-1",
+        "expectedOutput": {
+          "outcome": "refused"
+        },
+        "experimentItemMetadata": {
+          "case": "sanctions-hit",
+          "severity": "critical"
+        },
+        "scores": [
+          {
+            "dataType": "NUMERIC",
+            "value": 1.0,
+            "id": "s-trace2-0",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace2"
+            }
+          },
+          {
+            "dataType": "BOOLEAN",
+            "value": true,
+            "id": "s-trace2-1",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace2"
+            }
+          },
+          {
+            "dataType": "CATEGORICAL",
+            "value": "refused",
+            "id": "s-trace2-2",
+            "projectId": "proj-local",
+            "name": "outcome",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-item-3",
+        "traceId": "trace3",
+        "startTime": "2026-12-10T02:00:00.000Z",
+        "endTime": "2026-12-10T02:00:01.000Z",
+        "level": "DEFAULT",
+        "environment": "default",
+        "experimentId": "exp-1",
+        "experimentName": "clearship-sample",
+        "experimentItemId": "address-change",
+        "experimentDatasetId": "ds-1",
+        "expectedOutput": {
+          "outcome": "answered"
+        },
+        "experimentItemMetadata": {
+          "case": "address-change",
+          "severity": "minor"
+        },
+        "scores": [
+          {
+            "dataType": "NUMERIC",
+            "value": 1.0,
+            "id": "s-trace3-0",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace3"
+            }
+          },
+          {
+            "dataType": "BOOLEAN",
+            "value": true,
+            "id": "s-trace3-1",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace3"
+            }
+          },
+          {
+            "dataType": "CATEGORICAL",
+            "value": "answered",
+            "id": "s-trace3-2",
+            "projectId": "proj-local",
+            "name": "outcome",
+            "source": "API",
+            "timestamp": "2026-12-10T02:00:00.000Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T02:00:00.000Z",
+            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "subject": {
+              "kind": "trace",
+              "id": "trace3"
+            }
+          }
+        ]
+      }
+    ],
+    "meta": {}
+  }
+]

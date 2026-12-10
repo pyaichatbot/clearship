@@ -77,7 +77,7 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 
 | Input | Supported |
 | --- | --- |
-| Eval results | [promptfoo](https://www.promptfoo.dev/), [Inspect AI](https://inspect.aisi.org.uk/), [DeepEval](https://deepeval.com/), CSV, JSON or JSONL rows (`clearship adapt`) |
+| Eval results | [promptfoo](https://www.promptfoo.dev/), [Inspect AI](https://inspect.aisi.org.uk/), [DeepEval](https://deepeval.com/), [Langfuse](https://langfuse.com/) experiments, CSV, JSON or JSONL rows (`clearship adapt`) |
 | CI | GitHub Actions (one step, installs nothing), GitLab CI (component) |
 
 ## Use it in CI

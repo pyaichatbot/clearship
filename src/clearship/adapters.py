@@ -2,7 +2,8 @@
 
 Field mappings follow the promptfoo output docs (output format version 3),
 the Inspect AI EvalLog docs (log format version 2), read 2026-12-09, and the
-DeepEval saved test run. They were checked against real runs of promptfoo
+DeepEval saved test run, and the Langfuse experiment-items API (Python SDK
+5.3.0 models). They were checked against real runs of promptfoo
 0.127.0, Inspect AI 0.3.296 and DeepEval 4.3.7.
 Case IDs come only from explicit IDs, never from row positions, so locked case
 sets and baseline diffs stay stable when tests are reordered.
@@ -229,7 +230,7 @@ def _langfuse_items(data):
     for page in pages:
         if not isinstance(page, dict) or not isinstance(page.get("data"), list):
             raise InputError(
-                "Langfuse input must be a GET /api/public/experiment-items response, "
+                "Langfuse input is not a page of GET /api/public/experiment-items response, "
                 "or a JSON array of its pages, each with a data array"
             )
         items.extend(page["data"])

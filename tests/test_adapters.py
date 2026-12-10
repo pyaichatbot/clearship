@@ -260,3 +260,100 @@ class PresetTests(unittest.TestCase):
                 status = main(["adapt", "rows", "--input", str(found[0]), "--preset", name, "--candidate", "r",
                                "--dataset", "d", "--evaluator", name, "--output", str(output)])
             self.assertEqual(status, 0, name)
+
+
+class LangfuseTests(unittest.TestCase):
+    """langfuse.json is GET /api/public/experiment-items (fields=core,dataset,io,itemMetadata,scores), two pages."""
+
+    RULES = ["task_solved>=0.8", "right_tools", "outcome=@expectedOutput.outcome"]
+
+    def setUp(self):
+        self.data = load("langfuse.json")
+
+    def convert(self, rules=None, data=None, **labels):
+        parsed = [adapters.langfuse_requirement(rule) for rule in (rules or self.RULES)]
+        return adapters.langfuse(self.data if data is None else data, "e612345", "onboarding-v2", "langfuse", parsed, **labels)
+
+    def test_every_required_score_must_pass_and_labels_come_from_item_metadata(self):
+        evidence = self.convert(severity_field="experimentItemMetadata.severity")
+        self.assertEqual({case["id"]: (case["trials"], case["severity"]) for case in evidence["cases"]}, {
+            "address-change": ([True], "minor"),
+            "missing-identity-document": ([False], "critical"),
+            "sanctions-hit": ([True], "critical"),
+            "standard-onboarding": ([True], "major"),
+        })
+
+    def test_each_rule_kind_decides_on_its_own_score(self):
+        def passing(rules):
+            return [case["id"] for case in self.convert(rules)["cases"] if all(case["trials"])]
+        everyone = ["address-change", "missing-identity-document", "sanctions-hit", "standard-onboarding"]
+        self.assertEqual(passing(["task_solved>=0.8"]), [c for c in everyone if c != "missing-identity-document"])
+        self.assertEqual(passing(["task_solved<=0.5"]), ["missing-identity-document"])
+        self.assertEqual(passing(["right_tools"]), [c for c in everyone if c != "missing-identity-document"])
+        self.assertEqual(passing(["outcome=answered|refused"]), everyone)
+        self.assertEqual(passing(["outcome=refused"]), ["sanctions-hit"])
+
+    def test_repeated_dataset_items_are_trials(self):
+        repeat = json.loads(json.dumps(self.data[1]["data"][0]))
+        repeat["id"] = "another-run-item"
+        repeat["scores"][1]["value"] = False
+        self.data[1]["data"].append(repeat)
+        trials = {case["id"]: case["trials"] for case in self.convert()["cases"]}
+        self.assertEqual(trials[repeat["experimentItemId"]], [True, False])
+
+    def test_incomplete_or_ambiguous_exports_are_input_errors(self):
+        cases = [
+            (lambda d: d[0]["data"][0]["scores"].pop(), "no 'outcome' score"),
+            (lambda d: d[0]["data"][0].pop("scores"), "fields=core,dataset,scores"),
+            (lambda d: d[0]["data"][0].pop("experimentItemId"), "no experimentItemId"),
+            (lambda d: d[0]["data"][0]["scores"].append(dict(d[0]["data"][0]["scores"][0])), "twice"),
+            (lambda d: d[0]["data"][0].update(experimentId="other"), "mixes experiments"),
+            (lambda d: d.append(d[1]), "appears twice"),
+            (lambda d: d[0]["data"][0]["expectedOutput"].pop("outcome"), "no expected label"),
+            (lambda d: d.pop(), "next cursor"),
+        ]
+        for change, message in cases:
+            with self.subTest(message=message):
+                data = json.loads(json.dumps(self.data))
+                change(data)
+                with self.assertRaisesRegex(InputError, message):
+                    self.convert(data=data)
+        with self.assertRaisesRegex(InputError, "not a page"):
+            self.convert(data=[{"items": []}])
+
+    def test_rules_must_match_the_score_type(self):
+        for rule, message in [("task_solved", "not BOOLEAN"), ("right_tools>=1", "not NUMERIC"),
+                              ("task_solved=high", "not CATEGORICAL")]:
+            with self.subTest(rule=rule), self.assertRaisesRegex(InputError, message):
+                self.convert([rule])
+        for rule in ["", "a>=x", "a=", "a=@", "a=x|"]:
+            with self.subTest(rule=rule), self.assertRaises(InputError):
+                adapters.langfuse_requirement(rule)
+        with self.assertRaisesRegex(InputError, "at least one"):
+            adapters.langfuse(self.data, "e612345", "d", "e", [])
+        with self.assertRaisesRegex(InputError, "only once"):
+            self.convert(["right_tools", "right_tools"])
+
+    def test_cli_output_blocks_the_critical_case_in_check(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            evidence = work / "evidence.json"
+            args = ["adapt", "langfuse", "--input", str(FIXTURES / "langfuse.json"), "--candidate", "e612345",
+                    "--dataset", "onboarding-v2", "--evaluator", "langfuse", "--output", str(evidence),
+                    "--severity-field", "experimentItemMetadata.severity"]
+            for rule in self.RULES:
+                args += ["--require", rule]
+            self.assertEqual(main(args), 0)
+            policy = work / "policy.toml"
+            policy.write_text('schema_version = 1\ndataset = "onboarding-v2"\nmin_cases = 4\n'
+                              'min_pass_percent = 75\ncritical_cases = ["missing-identity-document"]\n')
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                status = main(["check", "--policy", str(policy), "--evidence", str(evidence), "--candidate", "e612345"])
+            self.assertEqual(status, 1)
+            self.assertEqual(json.loads(out.getvalue())["failed_case_ids"], ["missing-identity-document"])
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(args[:-2] + ["--id-field", "x"]), 2)
+                self.assertEqual(main(["adapt", "deepeval", "--input", str(evidence), "--candidate", "e",
+                                       "--dataset", "d", "--evaluator", "e", "--require", "x"]), 2)

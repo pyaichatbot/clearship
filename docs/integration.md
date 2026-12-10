@@ -121,6 +121,47 @@ an unnamed case failed with a clear error. Conversational test cases and test
 cases whose metric errored are refused. Inspect writes binary `.eval` logs by default; pass `--log-format json`
 or convert with `inspect log convert --to json --output-dir <dir>`.
 
+### Langfuse experiments
+
+`clearship adapt langfuse` reads a Langfuse experiment (a dataset run) with the
+scores Langfuse's evaluators wrote on each trace: an LLM-as-a-judge score, a
+code evaluator, a decision model's label, or scores your own code sent. You
+choose which scores a case must meet with `--require`; a case passes only when
+every rule holds.
+
+```sh
+# all pages of one experiment, scores included; follow meta.cursor until it is absent
+curl -s -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" -G "$LANGFUSE_HOST/api/public/experiment-items" \
+  --data-urlencode "experimentId=$EXPERIMENT_ID" --data-urlencode "fromStartTime=$RUN_STARTED_AT" \
+  --data-urlencode "fields=core,dataset,io,itemMetadata,scores" --data-urlencode "limit=100" > page-1.json
+jq -s . page-*.json > experiment-items.json
+
+clearship adapt langfuse --input experiment-items.json --candidate "$EVALUATED_REVISION" \
+  --dataset merchant-onboarding-v2 --evaluator langfuse-onboarding-v1 \
+  --require "task_solved>=0.8" --require right_tools --require "outcome=@expectedOutput.outcome" \
+  --severity-field experimentItemMetadata.severity --output evidence.json
+```
+
+| Rule | Score type | Passes when |
+| --- | --- | --- |
+| `NAME` | Boolean | the score is true |
+| `NAME>=N`, `NAME<=N` | Numeric | the score meets the bound, compared exactly |
+| `NAME=label` or `NAME=a\|b` | Categorical | the label is one of those given |
+| `NAME=@field` | Categorical | the label equals the item's expected label, such as `@expectedOutput.outcome` or `@experimentItemMetadata.expected_outcome` |
+
+The case ID is `experimentItemId`, which is the dataset item ID. Give dataset
+items stable IDs (`create_dataset_item(id="missing-identity-document", ...)`)
+so case lists and baseline diffs survive a re-upload. Repeated items become
+trials. `--severity-field` and `--slices-field` read any item field, usually
+`experimentItemMetadata`. The adapter exits 2 with a fix when a required score
+is missing on a trace (the evaluator did not run), a score name appears twice
+on one trace, a rule does not fit the score type, the file mixes experiments,
+or the last page still has a next cursor. Decision-model yes/no questions write
+a numeric probability, so gate them with `NAME>=0.5` or another bound.
+
+Scores on live production traces have no dataset item, so they are not offline
+evidence. Use them for the shadow stage once you assign stable case IDs.
+
 ### Any other tool: result rows
 
 If your eval tool can export one row per result as a `.json` array, `.jsonl`
@@ -152,8 +193,8 @@ and lists the presets that ship.
 
 Rows with the same ID become trials of one case. The field names above are
 examples; use the names in your export. Export one candidate per
-file. The adapter does not call any tool's API. Only promptfoo, Inspect AI and
-DeepEval have been checked against real runs, each through its own adapter.
+file. The adapter does not call any tool's API. Only promptfoo, Inspect AI,
+DeepEval and Langfuse have been checked against real runs, each through its own adapter.
 
 ## GitHub Actions
 
