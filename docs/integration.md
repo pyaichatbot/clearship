@@ -331,7 +331,7 @@ For a runner mount with the Docker executor, add the wheel directory to the
 runner's `config.toml`, for example
 `volumes = ["/srv/clearship/wheel:/opt/clearship:ro"]` under
 `[runners.docker]`, and set `CLEARSHIP_WHEEL_PATH` to
-`/opt/clearship/clearship-0.6.0-py3-none-any.whl`.
+`/opt/clearship/clearship-0.7.0-py3-none-any.whl`.
 Optional inputs `baseline_path`, `held_out_path`, `human_baseline_path`, `approved_policy_path` and
 `policy_approval_path` map to the CLI flags of the same names; an empty value
 leaves the flag out. Set `report_only: true` to report a block without failing
@@ -481,7 +481,7 @@ unvalidated.
 | Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
 | GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
 | GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
-| Public package installation | `python -m pip install clearship==0.6.0`, pinned to the exact version. | Published on PyPI as 0.6.0. The Action is on the GitHub Marketplace. |
+| Public package installation | `python -m pip install clearship==0.7.0`, pinned to the exact version. | Published on PyPI as 0.7.0. The Action is on the GitHub Marketplace. |
 
 ## Move from report to enforcement
 

@@ -109,7 +109,7 @@ For GitLab, follow the [integration guide](https://pyaichatbot.github.io/clearsh
 
 ## Status and limits
 
-v0.6.0 is on [PyPI](https://pypi.org/project/clearship/) and the
+v0.7.0 is on [PyPI](https://pypi.org/project/clearship/) and the
 [GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
 The gate has blocked and passed real changes on
 [GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
