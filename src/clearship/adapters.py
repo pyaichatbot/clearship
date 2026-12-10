@@ -9,6 +9,7 @@ Case IDs come only from explicit IDs, never from row positions, so locked case
 sets and baseline diffs stay stable when tests are reordered.
 """
 
+import json
 import re
 
 from clearship.policy import Evidence, InputError
@@ -286,12 +287,27 @@ def langfuse(data, candidate, dataset, evaluator, requirements, severity_field=N
             passed = _langfuse_rule(case_id, score, op, expected, item) and passed
         labels = {}
         for key, path in (("severity", severity_field), ("slices", slices_field)):
-            if path is not None and _field(item, path) not in (None, ""):
-                labels[key] = _field(item, path)
+            if path is not None and _item_field(item, path) not in (None, ""):
+                labels[key] = _item_field(item, path)
         parsed.append((case_id, passed, labels))
     if len(experiments) > 1:
         raise InputError("Langfuse input mixes experiments; filter with experimentId so one run is one candidate")
     return _evidence(parsed, candidate, dataset, evaluator)
+
+
+def _item_field(item, path):
+    """Read a dotted path; Langfuse returns input, output and expectedOutput as JSON-encoded strings."""
+    value = item
+    for part in path.split("."):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return None
+        if not isinstance(value, dict) or part not in value:
+            return None
+        value = value[part]
+    return value
 
 
 def _langfuse_rule(case_id, score, op, expected, item):
@@ -310,7 +326,7 @@ def _langfuse_rule(case_id, score, op, expected, item):
     if kind != "CATEGORICAL" or not isinstance(value, str):
         raise InputError(f"score {name!r} is {kind}, not CATEGORICAL; a label rule needs a categorical score")
     if op == "@":
-        wanted = _field(item, expected)
+        wanted = _item_field(item, expected)
         wanted = [wanted] if isinstance(wanted, str) else wanted
         if not isinstance(wanted, list) or not wanted or not all(isinstance(label, str) for label in wanted):
             raise InputError(f"Langfuse item {case_id} has no expected label at {expected}")

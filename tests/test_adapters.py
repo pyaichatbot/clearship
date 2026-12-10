@@ -263,7 +263,8 @@ class PresetTests(unittest.TestCase):
 
 
 class LangfuseTests(unittest.TestCase):
-    """langfuse.json is GET /api/public/experiment-items (fields=core,dataset,io,itemMetadata,scores), two pages."""
+    """langfuse.json is a real export: GET /api/public/experiment-items (fields=core,dataset,io,itemMetadata,scores),
+    two pages, from Langfuse 4.95.0 self-hosted and SDK 5.3.0 via scripts/langfuse-sample-export.py."""
 
     RULES = ["task_solved>=0.8", "right_tools", "outcome=@expectedOutput.outcome"]
 
@@ -296,20 +297,28 @@ class LangfuseTests(unittest.TestCase):
     def test_repeated_dataset_items_are_trials(self):
         repeat = json.loads(json.dumps(self.data[1]["data"][0]))
         repeat["id"] = "another-run-item"
-        repeat["scores"][1]["value"] = False
+        next(score for score in repeat["scores"] if score["name"] == "right_tools")["value"] = False
         self.data[1]["data"].append(repeat)
         trials = {case["id"]: case["trials"] for case in self.convert()["cases"]}
         self.assertEqual(trials[repeat["experimentItemId"]], [True, False])
 
+    def test_expected_label_also_reads_decoded_objects(self):
+        for page in self.data:
+            for item in page["data"]:
+                item["expectedOutput"] = json.loads(item["expectedOutput"])
+        self.assertEqual([case["trials"] for case in self.convert()["cases"]], [[True], [False], [True], [True]])
+
     def test_incomplete_or_ambiguous_exports_are_input_errors(self):
         cases = [
-            (lambda d: d[0]["data"][0]["scores"].pop(), "no 'outcome' score"),
+            (lambda d: d[0]["data"][0].update(scores=[s for s in d[0]["data"][0]["scores"] if s["name"] != "outcome"]),
+             "no 'outcome' score"),
             (lambda d: d[0]["data"][0].pop("scores"), "fields=core,dataset,scores"),
             (lambda d: d[0]["data"][0].pop("experimentItemId"), "no experimentItemId"),
             (lambda d: d[0]["data"][0]["scores"].append(dict(d[0]["data"][0]["scores"][0])), "twice"),
             (lambda d: d[0]["data"][0].update(experimentId="other"), "mixes experiments"),
             (lambda d: d.append(d[1]), "appears twice"),
-            (lambda d: d[0]["data"][0]["expectedOutput"].pop("outcome"), "no expected label"),
+            (lambda d: d[0]["data"][0].update(expectedOutput='{"result": "escalated"}'), "no expected label"),
+            (lambda d: d[0]["data"][0].update(expectedOutput="not json"), "no expected label"),
             (lambda d: d.pop(), "next cursor"),
         ]
         for change, message in cases:

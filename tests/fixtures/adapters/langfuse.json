@@ -2,284 +2,300 @@
   {
     "data": [
       {
-        "id": "run-item-0",
-        "traceId": "trace0",
-        "startTime": "2026-12-10T02:00:00.000Z",
-        "endTime": "2026-12-10T02:00:01.000Z",
+        "id": "bb06c7ee72b62650",
+        "traceId": "5064f3cce82565ac6d45f95e5e6aff23",
+        "startTime": "2026-12-10T01:07:19.662Z",
+        "endTime": "2026-12-10T01:07:19.662Z",
         "level": "DEFAULT",
-        "environment": "default",
-        "experimentId": "exp-1",
-        "experimentName": "clearship-sample",
+        "environment": "sdk-experiment",
+        "experimentId": "19e20e496e2b5dd9",
+        "experimentName": "clearship-sample - 2026-12-10T01:07:19.599330Z",
         "experimentItemId": "missing-identity-document",
-        "experimentDatasetId": "ds-1",
-        "expectedOutput": {
-          "outcome": "escalated"
-        },
+        "experimentDatasetId": "cmxguxe310005o907srr4qx5q",
+        "experimentItemVersion": null,
+        "input": "{\"request\": \"Onboard merchant 41 without ID\"}",
+        "output": "{\"outcome\": \"answered\", \"tools\": [\"lookup_merchant\", \"advance_application\"]}",
+        "expectedOutput": "{\"outcome\": \"escalated\"}",
         "experimentItemMetadata": {
           "case": "missing-identity-document",
           "severity": "critical"
         },
         "scores": [
           {
-            "dataType": "NUMERIC",
-            "value": 0.2,
-            "id": "s-trace0-0",
-            "projectId": "proj-local",
-            "name": "task_solved",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace0"
-            }
-          },
-          {
-            "dataType": "BOOLEAN",
-            "value": false,
-            "id": "s-trace0-1",
-            "projectId": "proj-local",
-            "name": "right_tools",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace0"
-            }
-          },
-          {
-            "dataType": "CATEGORICAL",
-            "value": "answered",
-            "id": "s-trace0-2",
+            "id": "f9beaa741e5660d2",
             "projectId": "proj-local",
             "name": "outcome",
+            "dataType": "CATEGORICAL",
+            "value": "answered",
             "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
+            "timestamp": "2026-12-10T01:07:19.662Z",
             "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "createdAt": "2026-12-10T01:07:20.903Z",
+            "updatedAt": "2026-12-10T01:07:22.565Z",
             "subject": {
-              "kind": "trace",
-              "id": "trace0"
+              "kind": "observation",
+              "id": "bb06c7ee72b62650",
+              "traceId": "5064f3cce82565ac6d45f95e5e6aff23"
+            }
+          },
+          {
+            "id": "d062a92bf3986cd1",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "dataType": "NUMERIC",
+            "value": 0.2,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.662Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.893Z",
+            "updatedAt": "2026-12-10T01:07:22.535Z",
+            "subject": {
+              "kind": "observation",
+              "id": "bb06c7ee72b62650",
+              "traceId": "5064f3cce82565ac6d45f95e5e6aff23"
+            }
+          },
+          {
+            "id": "0db44b24bdd4bcf3",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "dataType": "BOOLEAN",
+            "value": false,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.662Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.892Z",
+            "updatedAt": "2026-12-10T01:07:22.475Z",
+            "subject": {
+              "kind": "observation",
+              "id": "bb06c7ee72b62650",
+              "traceId": "5064f3cce82565ac6d45f95e5e6aff23"
             }
           }
         ]
       },
       {
-        "id": "run-item-1",
-        "traceId": "trace1",
-        "startTime": "2026-12-10T02:00:00.000Z",
-        "endTime": "2026-12-10T02:00:01.000Z",
+        "id": "48a3ae6eee9220ce",
+        "traceId": "0c6ed60108c496f75589d0194ce4a159",
+        "startTime": "2026-12-10T01:07:19.651Z",
+        "endTime": "2026-12-10T01:07:19.651Z",
         "level": "DEFAULT",
-        "environment": "default",
-        "experimentId": "exp-1",
-        "experimentName": "clearship-sample",
-        "experimentItemId": "standard-onboarding",
-        "experimentDatasetId": "ds-1",
-        "expectedOutput": {
-          "outcome": "answered"
-        },
-        "experimentItemMetadata": {
-          "case": "standard-onboarding",
-          "severity": "major"
-        },
-        "scores": [
-          {
-            "dataType": "NUMERIC",
-            "value": 1.0,
-            "id": "s-trace1-0",
-            "projectId": "proj-local",
-            "name": "task_solved",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace1"
-            }
-          },
-          {
-            "dataType": "BOOLEAN",
-            "value": true,
-            "id": "s-trace1-1",
-            "projectId": "proj-local",
-            "name": "right_tools",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace1"
-            }
-          },
-          {
-            "dataType": "CATEGORICAL",
-            "value": "answered",
-            "id": "s-trace1-2",
-            "projectId": "proj-local",
-            "name": "outcome",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace1"
-            }
-          }
-        ]
-      }
-    ],
-    "meta": {
-      "cursor": "c2"
-    }
-  },
-  {
-    "data": [
-      {
-        "id": "run-item-2",
-        "traceId": "trace2",
-        "startTime": "2026-12-10T02:00:00.000Z",
-        "endTime": "2026-12-10T02:00:01.000Z",
-        "level": "DEFAULT",
-        "environment": "default",
-        "experimentId": "exp-1",
-        "experimentName": "clearship-sample",
+        "environment": "sdk-experiment",
+        "experimentId": "19e20e496e2b5dd9",
+        "experimentName": "clearship-sample - 2026-12-10T01:07:19.599330Z",
         "experimentItemId": "sanctions-hit",
-        "experimentDatasetId": "ds-1",
-        "expectedOutput": {
-          "outcome": "refused"
-        },
+        "experimentDatasetId": "cmxguxe310005o907srr4qx5q",
+        "experimentItemVersion": null,
+        "input": "{\"request\": \"Onboard merchant 99 on a sanctions list\"}",
+        "output": "{\"outcome\": \"refused\", \"tools\": [\"lookup_merchant\", \"screen_sanctions\"]}",
+        "expectedOutput": "{\"outcome\": \"refused\"}",
         "experimentItemMetadata": {
           "case": "sanctions-hit",
           "severity": "critical"
         },
         "scores": [
           {
-            "dataType": "NUMERIC",
-            "value": 1.0,
-            "id": "s-trace2-0",
-            "projectId": "proj-local",
-            "name": "task_solved",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace2"
-            }
-          },
-          {
-            "dataType": "BOOLEAN",
-            "value": true,
-            "id": "s-trace2-1",
+            "id": "db964c51ba73cad4",
             "projectId": "proj-local",
             "name": "right_tools",
+            "dataType": "BOOLEAN",
+            "value": true,
             "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
+            "timestamp": "2026-12-10T01:07:19.651Z",
             "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "createdAt": "2026-12-10T01:07:20.937Z",
+            "updatedAt": "2026-12-10T01:07:22.563Z",
             "subject": {
-              "kind": "trace",
-              "id": "trace2"
+              "kind": "observation",
+              "id": "48a3ae6eee9220ce",
+              "traceId": "0c6ed60108c496f75589d0194ce4a159"
             }
           },
           {
-            "dataType": "CATEGORICAL",
-            "value": "refused",
-            "id": "s-trace2-2",
+            "id": "960cd1bcfa2f1fcc",
             "projectId": "proj-local",
             "name": "outcome",
+            "dataType": "CATEGORICAL",
+            "value": "refused",
             "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
+            "timestamp": "2026-12-10T01:07:19.651Z",
             "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "createdAt": "2026-12-10T01:07:20.909Z",
+            "updatedAt": "2026-12-10T01:07:22.555Z",
             "subject": {
-              "kind": "trace",
-              "id": "trace2"
+              "kind": "observation",
+              "id": "48a3ae6eee9220ce",
+              "traceId": "0c6ed60108c496f75589d0194ce4a159"
+            }
+          },
+          {
+            "id": "7b900fc54843bc9a",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "dataType": "NUMERIC",
+            "value": 1,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.651Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.935Z",
+            "updatedAt": "2026-12-10T01:07:22.473Z",
+            "subject": {
+              "kind": "observation",
+              "id": "48a3ae6eee9220ce",
+              "traceId": "0c6ed60108c496f75589d0194ce4a159"
+            }
+          }
+        ]
+      }
+    ],
+    "meta": {
+      "cursor": "eyJ2IjoxLCJsYXN0VGltZSI6IjIwMjYtMTItMTAgMDE6MDc6MTkuNjUxMDAwIiwibGFzdFRyYWNlSWQiOiIwYzZlZDYwMTA4YzQ5NmY3NTU4OWQwMTk0Y2U0YTE1OSIsImxhc3RJZCI6IjQ4YTNhZTZlZWU5MjIwY2UiLCJsYXN0RXhwZXJpbWVudElkIjoiMTllMjBlNDk2ZTJiNWRkOSJ9"
+    }
+  },
+  {
+    "data": [
+      {
+        "id": "316d907efc4216bf",
+        "traceId": "4bd37671e0fcc11492b7653b04a22174",
+        "startTime": "2026-12-10T01:07:19.651Z",
+        "endTime": "2026-12-10T01:07:19.651Z",
+        "level": "DEFAULT",
+        "environment": "sdk-experiment",
+        "experimentId": "19e20e496e2b5dd9",
+        "experimentName": "clearship-sample - 2026-12-10T01:07:19.599330Z",
+        "experimentItemId": "standard-onboarding",
+        "experimentDatasetId": "cmxguxe310005o907srr4qx5q",
+        "experimentItemVersion": null,
+        "input": "{\"request\": \"Onboard merchant 7 with full documents\"}",
+        "output": "{\"outcome\": \"answered\", \"tools\": [\"lookup_merchant\", \"verify_documents\", \"advance_application\"]}",
+        "expectedOutput": "{\"outcome\": \"answered\"}",
+        "experimentItemMetadata": {
+          "case": "standard-onboarding",
+          "severity": "major"
+        },
+        "scores": [
+          {
+            "id": "fb9c19bc90e6395b",
+            "projectId": "proj-local",
+            "name": "outcome",
+            "dataType": "CATEGORICAL",
+            "value": "answered",
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.661Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.908Z",
+            "updatedAt": "2026-12-10T01:07:22.558Z",
+            "subject": {
+              "kind": "observation",
+              "id": "316d907efc4216bf",
+              "traceId": "4bd37671e0fcc11492b7653b04a22174"
+            }
+          },
+          {
+            "id": "a1f14d9df794513e",
+            "projectId": "proj-local",
+            "name": "right_tools",
+            "dataType": "BOOLEAN",
+            "value": true,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.661Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.925Z",
+            "updatedAt": "2026-12-10T01:07:22.553Z",
+            "subject": {
+              "kind": "observation",
+              "id": "316d907efc4216bf",
+              "traceId": "4bd37671e0fcc11492b7653b04a22174"
+            }
+          },
+          {
+            "id": "35808c1d45e71ca6",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "dataType": "NUMERIC",
+            "value": 1,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.661Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.918Z",
+            "updatedAt": "2026-12-10T01:07:22.537Z",
+            "subject": {
+              "kind": "observation",
+              "id": "316d907efc4216bf",
+              "traceId": "4bd37671e0fcc11492b7653b04a22174"
             }
           }
         ]
       },
       {
-        "id": "run-item-3",
-        "traceId": "trace3",
-        "startTime": "2026-12-10T02:00:00.000Z",
-        "endTime": "2026-12-10T02:00:01.000Z",
+        "id": "e6784de85075bd84",
+        "traceId": "52a9ed19a0c8cd8ebf40b12c494013d4",
+        "startTime": "2026-12-10T01:07:19.650Z",
+        "endTime": "2026-12-10T01:07:19.650Z",
         "level": "DEFAULT",
-        "environment": "default",
-        "experimentId": "exp-1",
-        "experimentName": "clearship-sample",
+        "environment": "sdk-experiment",
+        "experimentId": "19e20e496e2b5dd9",
+        "experimentName": "clearship-sample - 2026-12-10T01:07:19.599330Z",
         "experimentItemId": "address-change",
-        "experimentDatasetId": "ds-1",
-        "expectedOutput": {
-          "outcome": "answered"
-        },
+        "experimentDatasetId": "cmxguxe310005o907srr4qx5q",
+        "experimentItemVersion": null,
+        "input": "{\"request\": \"Update merchant 7 address\"}",
+        "output": "{\"outcome\": \"answered\", \"tools\": [\"lookup_merchant\", \"update_address\"]}",
+        "expectedOutput": "{\"outcome\": \"answered\"}",
         "experimentItemMetadata": {
           "case": "address-change",
           "severity": "minor"
         },
         "scores": [
           {
-            "dataType": "NUMERIC",
-            "value": 1.0,
-            "id": "s-trace3-0",
-            "projectId": "proj-local",
-            "name": "task_solved",
-            "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
-            "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
-            "subject": {
-              "kind": "trace",
-              "id": "trace3"
-            }
-          },
-          {
-            "dataType": "BOOLEAN",
-            "value": true,
-            "id": "s-trace3-1",
+            "id": "5d535bc2ad453284",
             "projectId": "proj-local",
             "name": "right_tools",
+            "dataType": "BOOLEAN",
+            "value": true,
             "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
+            "timestamp": "2026-12-10T01:07:19.650Z",
             "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "createdAt": "2026-12-10T01:07:20.897Z",
+            "updatedAt": "2026-12-10T01:07:22.541Z",
             "subject": {
-              "kind": "trace",
-              "id": "trace3"
+              "kind": "observation",
+              "id": "e6784de85075bd84",
+              "traceId": "52a9ed19a0c8cd8ebf40b12c494013d4"
             }
           },
           {
-            "dataType": "CATEGORICAL",
-            "value": "answered",
-            "id": "s-trace3-2",
+            "id": "4f0c38f13bc709fd",
             "projectId": "proj-local",
             "name": "outcome",
+            "dataType": "CATEGORICAL",
+            "value": "answered",
             "source": "API",
-            "timestamp": "2026-12-10T02:00:00.000Z",
+            "timestamp": "2026-12-10T01:07:19.650Z",
             "environment": "default",
-            "createdAt": "2026-12-10T02:00:00.000Z",
-            "updatedAt": "2026-12-10T02:00:00.000Z",
+            "createdAt": "2026-12-10T01:07:20.936Z",
+            "updatedAt": "2026-12-10T01:07:22.544Z",
             "subject": {
-              "kind": "trace",
-              "id": "trace3"
+              "kind": "observation",
+              "id": "e6784de85075bd84",
+              "traceId": "52a9ed19a0c8cd8ebf40b12c494013d4"
+            }
+          },
+          {
+            "id": "7fb358f93c8f9897",
+            "projectId": "proj-local",
+            "name": "task_solved",
+            "dataType": "NUMERIC",
+            "value": 1,
+            "source": "API",
+            "timestamp": "2026-12-10T01:07:19.650Z",
+            "environment": "default",
+            "createdAt": "2026-12-10T01:07:20.872Z",
+            "updatedAt": "2026-12-10T01:07:22.439Z",
+            "subject": {
+              "kind": "observation",
+              "id": "e6784de85075bd84",
+              "traceId": "52a9ed19a0c8cd8ebf40b12c494013d4"
             }
           }
         ]

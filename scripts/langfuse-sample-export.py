@@ -8,6 +8,8 @@ code evaluators and decision models write.
 
     python -m pip install langfuse==5.3.0
     python scripts/langfuse-sample-export.py experiment-items.json
+
+On a cold server the first call can time out; set LANGFUSE_TIMEOUT=120.
 """
 
 import base64

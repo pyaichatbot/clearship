@@ -130,11 +130,18 @@ choose which scores a case must meet with `--require`; a case passes only when
 every rule holds.
 
 ```sh
-# all pages of one experiment, scores included; follow meta.cursor until it is absent
-curl -s -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" -G "$LANGFUSE_HOST/api/public/experiment-items" \
-  --data-urlencode "experimentId=$EXPERIMENT_ID" --data-urlencode "fromStartTime=$RUN_STARTED_AT" \
-  --data-urlencode "fields=core,dataset,io,itemMetadata,scores" --data-urlencode "limit=100" > page-1.json
-jq -s . page-*.json > experiment-items.json
+# every page of one experiment, scores included
+cursor=; n=0; rm -f page-*.json
+while :; do
+  n=$((n + 1))
+  curl -sf -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" -G "$LANGFUSE_HOST/api/public/experiment-items" \
+    --data-urlencode "experimentId=$EXPERIMENT_ID" --data-urlencode "fromStartTime=$RUN_STARTED_AT" \
+    --data-urlencode "fields=core,dataset,io,itemMetadata,scores" --data-urlencode "limit=100" \
+    ${cursor:+--data-urlencode "cursor=$cursor"} > "page-$n.json"
+  cursor=$(jq -r '.meta.cursor // empty' "page-$n.json")
+  [ -n "$cursor" ] || break
+done
+jq -s . $(ls page-*.json | sort -t- -k2 -n) > experiment-items.json
 
 clearship adapt langfuse --input experiment-items.json --candidate "$EVALUATED_REVISION" \
   --dataset merchant-onboarding-v2 --evaluator langfuse-onboarding-v1 \
@@ -156,8 +163,17 @@ trials. `--severity-field` and `--slices-field` read any item field, usually
 `experimentItemMetadata`. The adapter exits 2 with a fix when a required score
 is missing on a trace (the evaluator did not run), a score name appears twice
 on one trace, a rule does not fit the score type, the file mixes experiments,
-or the last page still has a next cursor. Decision-model yes/no questions write
+or the last page still has a next cursor. Langfuse returns `expectedOutput`,
+`input` and `output` as JSON-encoded strings; the adapter decodes them when a
+path reaches into one. Decision-model yes/no questions write
 a numeric probability, so gate them with `NAME>=0.5` or another bound.
+
+Checked on 2026-12-10 against a real export from self-hosted Langfuse 4.95.0
+and Python SDK 5.3.0 (`scripts/langfuse-sample-export.py`, no model API key):
+NUMERIC, BOOLEAN and CATEGORICAL scores across two pages mapped to the
+expected cases, and the critical case blocked in `clearship check`. Langfuse's
+hosted LLM judge and decision-model evaluators write the same score types; the
+sample used scores sent from SDK evaluators.
 
 Scores on live production traces have no dataset item, so they are not offline
 evidence. Use them for the shadow stage once you assign stable case IDs.
