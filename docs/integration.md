@@ -134,10 +134,11 @@ every rule holds.
 cursor=; n=0; rm -f page-*.json
 while :; do
   n=$((n + 1))
+  set --; [ -n "$cursor" ] && set -- --data-urlencode "cursor=$cursor"   # portable across sh, bash and zsh
   curl -sf -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" -G "$LANGFUSE_HOST/api/public/experiment-items" \
     --data-urlencode "experimentId=$EXPERIMENT_ID" --data-urlencode "fromStartTime=$RUN_STARTED_AT" \
     --data-urlencode "fields=core,dataset,io,itemMetadata,scores" --data-urlencode "limit=100" \
-    ${cursor:+--data-urlencode "cursor=$cursor"} > "page-$n.json"
+    "$@" > "page-$n.json"
   cursor=$(jq -r '.meta.cursor // empty' "page-$n.json")
   [ -n "$cursor" ] || break
 done
