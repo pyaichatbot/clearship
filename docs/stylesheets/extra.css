@@ -134,3 +134,10 @@
 /* Footer */
 .md-footer { border-top: 1px solid var(--cs-line); }
 .md-footer-meta { background: var(--cs-ink); }
+
+/* Refinements */
+.md-typeset h1 + h2 { border-top: 0; margin-top: 1.2em; padding-top: 0; }
+.md-typeset table:not([class]) code { white-space: nowrap; }
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__title { display: none; }
+}
