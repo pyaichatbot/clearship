@@ -39,7 +39,7 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 2. Download the demo policy and evidence (49 of 50, then 50 of 50):
 
    ```sh
-   B=https://raw.githubusercontent.com/pyaichatbot/clearship/v0.6.0/examples/merchant-onboarding
+   B=https://raw.githubusercontent.com/pyaichatbot/clearship/v0.7.0/examples/merchant-onboarding
    curl -sSfO $B/agent-release.toml -sSfO $B/blocked.json -sSfO $B/passing.json
    ```
 
@@ -85,7 +85,7 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 On GitHub Actions, add one step after your evaluator:
 
 ```yaml
-- uses: pyaichatbot/clearship@ca4db80f394cee528dcd6b89ff4e7e29d3f687d6  # v0.6.0
+- uses: pyaichatbot/clearship@f033a7fb3ea5c095c3d2b0fc43ecb638d868f11e  # v0.7.0
   with:
     policy: agent-release.toml       # read it from a protected revision
     evidence: evidence.json          # your evaluator's results

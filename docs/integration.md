@@ -280,14 +280,14 @@ cp examples/consumers/github/.github/workflows/*.yml /path/to/consumer/.github/w
 cp -R examples/merchant-onboarding /path/to/consumer/examples/
 ```
 
-The Action is released as [v0.6.0](https://github.com/pyaichatbot/clearship/releases/tag/v0.6.0);
-pin the full commit SHA that tag points to (`git ls-remote https://github.com/pyaichatbot/clearship refs/tags/v0.6.0`). Keep the publishing workflow on the repository's protected default branch.
+The Action is released as [v0.7.0](https://github.com/pyaichatbot/clearship/releases/tag/v0.7.0);
+pin the full commit SHA that tag points to (`git ls-remote https://github.com/pyaichatbot/clearship refs/tags/v0.7.0`). Keep the publishing workflow on the repository's protected default branch.
 Never check out or execute pull-request code in the
 `workflow_run` job. The consuming repository controls the upstream gate
 workflow. Protect that configuration and the policy for central enforcement.
 
 After maintainer publication, pin the Action to a full commit SHA. The
-immutable `pyaichatbot/clearship@v0.6.0` tag is the second option. The rolling
+immutable `pyaichatbot/clearship@v0.7.0` tag is the second option. The rolling
 `pyaichatbot/clearship@v0` tag is a convenience only and is not recommended.
 
 The `token` input defaults to `GITHUB_TOKEN`. The publisher updates only a
