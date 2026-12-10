@@ -32,32 +32,32 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 
 1. Install the CLI:
 
-   ```sh
-   python -m pip install clearship
-   ```
+    ```sh
+    python -m pip install clearship
+    ```
 
 2. Download the demo policy and evidence (49 of 50, then 50 of 50):
 
-   ```sh
-   B=https://raw.githubusercontent.com/pyaichatbot/clearship/v0.6.0/examples/merchant-onboarding
-   curl -sSfO $B/agent-release.toml -sSfO $B/blocked.json -sSfO $B/passing.json
-   ```
+    ```sh
+    B=https://raw.githubusercontent.com/pyaichatbot/clearship/v0.6.0/examples/merchant-onboarding
+    curl -sSfO $B/agent-release.toml -sSfO $B/blocked.json -sSfO $B/passing.json
+    ```
 
 3. Run the gate. It prints a JSON report with `"decision": "block"` and exits 1:
 
-   ```sh
-   clearship check --policy agent-release.toml --evidence blocked.json --candidate mock-blocked
-   ```
+    ```sh
+    clearship check --policy agent-release.toml --evidence blocked.json --candidate mock-blocked
+    ```
 
 4. Run it on the fixed evidence. It prints `"decision": "pass"` and exits 0:
 
-   ```sh
-   clearship check --policy agent-release.toml --evidence passing.json --candidate mock-passing
-   ```
+    ```sh
+    clearship check --policy agent-release.toml --evidence passing.json --candidate mock-passing
+    ```
 
 5. Try your own results. Copy the
-   [starter policy](https://github.com/pyaichatbot/clearship/blob/main/examples/policies/starter.toml),
-   convert a CSV with `clearship adapt rows`, and add `--report-only` until the decisions look right.
+    [starter policy](https://github.com/pyaichatbot/clearship/blob/main/examples/policies/starter.toml),
+    convert a CSV with `clearship adapt rows`, and add `--report-only` until the decisions look right.
 
 | Exit | Meaning |
 | --- | --- |
