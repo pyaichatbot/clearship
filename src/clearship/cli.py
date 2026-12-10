@@ -171,8 +171,11 @@ def _adapt(args):
     try:
         row_options = _ROW_OPTIONS
         _field_map(args)
-        if args.tool != "rows" and any(getattr(args, name) is not None for name in row_options):
+        label_options = ("severity_field", "slices_field") if args.tool == "langfuse" else ()
+        if args.tool != "rows" and any(getattr(args, name) is not None for name in row_options if name not in label_options):
             raise InputError("--id-field and the other row options apply only to rows")
+        if args.tool != "langfuse" and args.require:
+            raise InputError("--require applies only to langfuse")
         if args.tool == "rows":
             if args.id_field is None:
                 raise InputError("rows needs --id-field")
@@ -193,6 +196,13 @@ def _adapt(args):
             evidence = adapters.rows(
                 records, args.candidate, args.dataset, args.evaluator, args.id_field, args.pass_field,
                 args.score_field, min_score, args.severity_field, args.slices_field, text=suffix == ".csv",
+            )
+        elif args.tool == "langfuse":
+            if args.scorer is not None:
+                raise InputError("--scorer applies only to inspect")
+            evidence = adapters.langfuse(
+                _load_json(args.input.read_bytes()), args.candidate, args.dataset, args.evaluator,
+                [adapters.langfuse_requirement(rule) for rule in args.require], args.severity_field, args.slices_field,
             )
         elif args.tool == "deepeval":
             if args.scorer is not None:
@@ -283,9 +293,10 @@ def main(argv=None):
     check.add_argument("--policy-approval", type=Path, help="JSON approval naming approved_by and the policy_sha256 it accepts")
     check.add_argument("--report-only", action="store_true", help="return 0 on a policy block")
     adapt = subcommands.add_parser("adapt", help="convert eval-tool output into schema v2 evidence")
-    adapt.add_argument("tool", choices=["promptfoo", "inspect", "deepeval", "rows"])
+    adapt.add_argument("tool", choices=["promptfoo", "inspect", "deepeval", "langfuse", "rows"])
     adapt.add_argument("--input", type=Path, required=True,
-                       help="promptfoo results.json, Inspect JSON log, DeepEval saved test run, or rows as .json array, .jsonl or .csv")
+                       help="promptfoo results.json, Inspect JSON log, DeepEval saved test run, Langfuse experiment items, "
+                            "or rows as .json array, .jsonl or .csv")
     adapt.add_argument("--candidate", required=True, help="evaluated revision")
     adapt.add_argument("--dataset", required=True, help="dataset identifier, matching the policy")
     adapt.add_argument("--evaluator", required=True, help="evaluator identifier and version")
@@ -295,8 +306,11 @@ def main(argv=None):
     adapt.add_argument("--pass-field", help="rows: boolean pass field")
     adapt.add_argument("--score-field", help="rows: numeric score field, used with --min-score")
     adapt.add_argument("--min-score", help="rows: a score at or above this passes")
-    adapt.add_argument("--severity-field", help="rows: optional severity field")
-    adapt.add_argument("--slices-field", help="rows: optional slices field (list, or ';'-separated in CSV)")
+    adapt.add_argument("--require", action="append", default=[], metavar="RULE",
+                       help="langfuse: score rule, repeatable: NAME (boolean true), NAME>=N, NAME<=N, "
+                            "NAME=label[|label], or NAME=@field for the expected label on the item")
+    adapt.add_argument("--severity-field", help="rows, langfuse: optional severity field (dots for nesting)")
+    adapt.add_argument("--slices-field", help="rows, langfuse: optional slices field (list, or ';'-separated in CSV)")
     adapt.add_argument("--preset", help="rows: field map shipped with Clearship for a named tool; flags override it")
     adapt.add_argument("--mapping", type=Path, help="rows: your own TOML field map (see the template); flags override it")
     doctor = subcommands.add_parser("doctor", help="check the installation and, optionally, your inputs")

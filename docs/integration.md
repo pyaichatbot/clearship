@@ -121,6 +121,63 @@ an unnamed case failed with a clear error. Conversational test cases and test
 cases whose metric errored are refused. Inspect writes binary `.eval` logs by default; pass `--log-format json`
 or convert with `inspect log convert --to json --output-dir <dir>`.
 
+### Langfuse experiments
+
+`clearship adapt langfuse` reads a Langfuse experiment (a dataset run) with the
+scores Langfuse's evaluators wrote on each trace: an LLM-as-a-judge score, a
+code evaluator, a decision model's label, or scores your own code sent. You
+choose which scores a case must meet with `--require`; a case passes only when
+every rule holds.
+
+```sh
+# every page of one experiment, scores included
+cursor=; n=0; rm -f page-*.json
+while :; do
+  n=$((n + 1))
+  curl -sf -u "$LANGFUSE_PUBLIC_KEY:$LANGFUSE_SECRET_KEY" -G "$LANGFUSE_HOST/api/public/experiment-items" \
+    --data-urlencode "experimentId=$EXPERIMENT_ID" --data-urlencode "fromStartTime=$RUN_STARTED_AT" \
+    --data-urlencode "fields=core,dataset,io,itemMetadata,scores" --data-urlencode "limit=100" \
+    ${cursor:+--data-urlencode "cursor=$cursor"} > "page-$n.json"
+  cursor=$(jq -r '.meta.cursor // empty' "page-$n.json")
+  [ -n "$cursor" ] || break
+done
+jq -s . $(ls page-*.json | sort -t- -k2 -n) > experiment-items.json
+
+clearship adapt langfuse --input experiment-items.json --candidate "$EVALUATED_REVISION" \
+  --dataset merchant-onboarding-v2 --evaluator langfuse-onboarding-v1 \
+  --require "task_solved>=0.8" --require right_tools --require "outcome=@expectedOutput.outcome" \
+  --severity-field experimentItemMetadata.severity --output evidence.json
+```
+
+| Rule | Score type | Passes when |
+| --- | --- | --- |
+| `NAME` | Boolean | the score is true |
+| `NAME>=N`, `NAME<=N` | Numeric | the score meets the bound, compared exactly |
+| `NAME=label` or `NAME=a\|b` | Categorical | the label is one of those given |
+| `NAME=@field` | Categorical | the label equals the item's expected label, such as `@expectedOutput.outcome` or `@experimentItemMetadata.expected_outcome` |
+
+The case ID is `experimentItemId`, which is the dataset item ID. Give dataset
+items stable IDs (`create_dataset_item(id="missing-identity-document", ...)`)
+so case lists and baseline diffs survive a re-upload. Repeated items become
+trials. `--severity-field` and `--slices-field` read any item field, usually
+`experimentItemMetadata`. The adapter exits 2 with a fix when a required score
+is missing on a trace (the evaluator did not run), a score name appears twice
+on one trace, a rule does not fit the score type, the file mixes experiments,
+or the last page still has a next cursor. Langfuse returns `expectedOutput`,
+`input` and `output` as JSON-encoded strings; the adapter decodes them when a
+path reaches into one. Decision-model yes/no questions write
+a numeric probability, so gate them with `NAME>=0.5` or another bound.
+
+Checked on 2026-12-10 against a real export from self-hosted Langfuse 4.95.0
+and Python SDK 5.3.0 (`scripts/langfuse-sample-export.py`, no model API key):
+NUMERIC, BOOLEAN and CATEGORICAL scores across two pages mapped to the
+expected cases, and the critical case blocked in `clearship check`. Langfuse's
+hosted LLM judge and decision-model evaluators write the same score types; the
+sample used scores sent from SDK evaluators.
+
+Scores on live production traces have no dataset item, so they are not offline
+evidence. Use them for the shadow stage once you assign stable case IDs.
+
 ### Any other tool: result rows
 
 If your eval tool can export one row per result as a `.json` array, `.jsonl`
@@ -152,8 +209,8 @@ and lists the presets that ship.
 
 Rows with the same ID become trials of one case. The field names above are
 examples; use the names in your export. Export one candidate per
-file. The adapter does not call any tool's API. Only promptfoo, Inspect AI and
-DeepEval have been checked against real runs, each through its own adapter.
+file. The adapter does not call any tool's API. Only promptfoo, Inspect AI,
+DeepEval and Langfuse have been checked against real runs, each through its own adapter.
 
 ## GitHub Actions
 
@@ -274,7 +331,7 @@ For a runner mount with the Docker executor, add the wheel directory to the
 runner's `config.toml`, for example
 `volumes = ["/srv/clearship/wheel:/opt/clearship:ro"]` under
 `[runners.docker]`, and set `CLEARSHIP_WHEEL_PATH` to
-`/opt/clearship/clearship-0.6.0-py3-none-any.whl`.
+`/opt/clearship/clearship-0.7.0-py3-none-any.whl`.
 Optional inputs `baseline_path`, `held_out_path`, `human_baseline_path`, `approved_policy_path` and
 `policy_approval_path` map to the CLI flags of the same names; an empty value
 leaves the flag out. Set `report_only: true` to report a block without failing
@@ -424,7 +481,7 @@ unvalidated.
 | Local CLI or existing CI job | Keep calling `clearship check` with your current inputs. | v1 policy/evidence and exit codes remain unchanged. |
 | GitLab `gitlab/clearship.yml` starter | Continue including and extending `.clearship-check`, or opt into the component. | Starter path and job name remain available. |
 | GitHub check job | Add the publisher only if a reviewer comment is useful. | The gate job remains the required status. The comment is informational. |
-| Public package installation | `python -m pip install clearship==0.6.0`, pinned to the exact version. | Published on PyPI as 0.6.0. The Action is on the GitHub Marketplace. |
+| Public package installation | `python -m pip install clearship==0.7.0`, pinned to the exact version. | Published on PyPI as 0.7.0. The Action is on the GitHub Marketplace. |
 
 ## Move from report to enforcement
 

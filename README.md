@@ -77,7 +77,7 @@ You need Python 3.11 or later. The check needs no credentials or network access.
 
 | Input | Supported |
 | --- | --- |
-| Eval results | [promptfoo](https://www.promptfoo.dev/), [Inspect AI](https://inspect.aisi.org.uk/), [DeepEval](https://deepeval.com/), CSV, JSON or JSONL rows (`clearship adapt`) |
+| Eval results | [promptfoo](https://www.promptfoo.dev/), [Inspect AI](https://inspect.aisi.org.uk/), [DeepEval](https://deepeval.com/), [Langfuse](https://langfuse.com/) experiments, CSV, JSON or JSONL rows (`clearship adapt`) |
 | CI | GitHub Actions (one step, installs nothing), GitLab CI (component) |
 
 ## Use it in CI
@@ -109,7 +109,7 @@ For GitLab, follow the [integration guide](https://pyaichatbot.github.io/clearsh
 
 ## Status and limits
 
-v0.6.0 is on [PyPI](https://pypi.org/project/clearship/) and the
+v0.7.0 is on [PyPI](https://pypi.org/project/clearship/) and the
 [GitHub Marketplace](https://github.com/marketplace/actions/clearship-release-gate).
 The gate has blocked and passed real changes on
 [GitHub](https://github.com/pyaichatbot/clearship-demo/pulls) and on a
